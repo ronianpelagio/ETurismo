@@ -44,6 +44,11 @@ ETurismo is a museum guide platform composed of an Expo/React Native visitor app
 
 Use `npm run android`, `npm run ios`, or `npm run web` for a specific platform.
 
+When a scanned artifact has a `model_url`, the QR scanner opens its interactive
+3D model automatically. Closing the viewer returns to the top of the artifact
+details modal. The native WebView dependency requires rebuilding the Android or
+iOS app binary after installing dependencies (for example, `npx expo run:android`).
+
 ## Admin setup
 
 1. Run `npm ci` inside `admin/`.

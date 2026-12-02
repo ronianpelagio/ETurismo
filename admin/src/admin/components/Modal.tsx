@@ -37,9 +37,9 @@ export default function Modal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={`${sizeMap[size]} rounded-2xl border-border bg-popover/95 backdrop-blur-xl`}
+        className={`${sizeMap[size]} flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border-border bg-popover/95 p-0 backdrop-blur-xl`}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 px-6 pb-2 pt-6">
           <DialogTitle className="text-lg font-semibold tracking-tight">
             {title}
           </DialogTitle>
@@ -49,9 +49,13 @@ export default function Modal({
             </DialogDescription>
           )}
         </DialogHeader>
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
+          {children}
+        </div>
         {footer && (
-          <DialogFooter className="gap-2 sm:gap-2">{footer}</DialogFooter>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4 sm:gap-2">
+            {footer}
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

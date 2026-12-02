@@ -4,10 +4,12 @@ import {
   ActivityIndicator, Animated, Modal, ScrollView, Image,
   Dimensions, Platform, FlatList,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { WebView } from 'react-native-webview';
 import { setAudioModeAsync, createAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -515,6 +517,59 @@ function formatTime(s: number): string {
   return `${m}:${sec.toString().padStart(2, '0')}`;
 }
 
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getModelViewerBaseUrl(modelUrl: string): string | null {
+  try {
+    const url = new URL(modelUrl);
+    return url.protocol === 'https:' ? `${url.origin}/` : null;
+  } catch {
+    return null;
+  }
+}
+
+function createModelViewerHtml(modelUrl: string, artifactName: string): string {
+  const escapedUrl = escapeHtmlAttribute(modelUrl);
+  const escapedName = escapeHtmlAttribute(artifactName);
+  return `<!doctype html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <script type="module" src="https://unpkg.com/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #100e0b; }
+      model-viewer { width: 100%; height: 100%; --poster-color: #100e0b; }
+    </style>
+  </head>
+  <body>
+    <model-viewer src="${escapedUrl}" alt="${escapedName}" camera-controls auto-rotate shadow-intensity="1" loading="eager"></model-viewer>
+    <script>
+      const viewer = document.querySelector('model-viewer');
+      function post(msg) {
+        try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch(_) {}
+      }
+      viewer.addEventListener('progress', (e) => {
+        const pct = Math.round((e.detail.totalProgress || 0) * 100);
+        post({ type: 'progress', value: pct });
+      });
+      viewer.addEventListener('load', () => {
+        post({ type: 'loaded' });
+      });
+      viewer.addEventListener('error', () => {
+        post({ type: 'error' });
+      });
+    </script>
+  </body>
+</html>`;
+}
+
 
 // ─── Artifact Detail Tabs ────────────────────────────────────────────────────
 type ArtifactDetailTab = 'Details';
@@ -525,6 +580,7 @@ function ArtifactModal({
 }: { artifact: Artifact | null; onClose: (scanAgain?: boolean) => void }) {
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const fadeAnim  = useRef(new Animated.Value(0)).current;
+  const insets    = useSafeAreaInsets();
 
   const { language: appLanguage } = useLanguage();
 
@@ -536,6 +592,11 @@ function ArtifactModal({
   const [audioDuration, setAudioDuration]   = useState<number>(60);
   const [playbackRate, setPlaybackRate]     = useState<number>(1);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [showModelViewer, setShowModelViewer] = useState(false);
+  const [modelViewerError, setModelViewerError] = useState(false);
+  const [modelLoadProgress, setModelLoadProgress] = useState(0);
+  const [modelLoaded, setModelLoaded] = useState(false);
+  const detailsScrollRef = useRef<ScrollViewInstance | null>(null);
   const playerRef = useRef<any>(null);
   const playbackSubscriptionRef = useRef<any>(null);
 
@@ -566,6 +627,11 @@ function ArtifactModal({
   useEffect(() => {
     if (artifact) {
       setActiveTab('Details');
+      setShowModelViewer(Boolean(artifact.model_url));
+      setModelViewerError(false);
+      setModelLoadProgress(0);
+      setModelLoaded(false);
+      detailsScrollRef.current?.scrollTo({ y: 0, animated: false });
       setupAudioModal();
       checkFavorite();
       fetchTranslations(artifact.id);
@@ -655,6 +721,7 @@ function ArtifactModal({
   function handleSkip(d: number) { handleSeek(Math.max(0, Math.min(currentTime + d, audioDuration - 0.5))); }
 
   const dismiss = (scanAgain = false) => {
+    setShowModelViewer(false);
     stopAudio(); resetHighlight(); setLangDropdownOpen(false);
     Animated.parallel([
       Animated.timing(slideAnim, { toValue: SCREEN_HEIGHT, duration: 350, useNativeDriver: true }),
@@ -662,9 +729,19 @@ function ArtifactModal({
     ]).start(() => { setSelectedLanguage(appLanguage); setTranslations([]); onClose(scanAgain); });
   };
 
+  const closeModelViewer = () => {
+    setShowModelViewer(false);
+    setModelLoadProgress(0);
+    setModelLoaded(false);
+    detailsScrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   if (!artifact) return null;
 
   const imgUrl = artifact.image_url ?? ARTIFACT_CATEGORY_IMAGES[artifact.category] ?? 'https://via.placeholder.com/600?text=Artifact';
+  const modelViewerBaseUrl = artifact.model_url
+    ? getModelViewerBaseUrl(artifact.model_url)
+    : null;
   const availableLangs     = translations.filter(t => t.description || t.audio_url);
   const currentLangAudio   = translations.find(t => t.language_code === selectedLanguage && t.audio_url);
   const isCurrentlyPlaying = playingLang === selectedLanguage;
@@ -672,7 +749,7 @@ function ArtifactModal({
 
 
   return (
-    <Modal transparent animationType="none" visible={!!artifact} onRequestClose={() => dismiss()} statusBarTranslucent>
+    <Modal transparent animationType="none" visible={!!artifact} onRequestClose={() => showModelViewer ? closeModelViewer() : dismiss()} statusBarTranslucent>
       {/* Backdrop */}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,8,6,0.75)', opacity: fadeAnim }]}>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => dismiss()} activeOpacity={1} />
@@ -701,7 +778,7 @@ function ArtifactModal({
 
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} bounces={false} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
+        <ScrollView ref={detailsScrollRef} showsVerticalScrollIndicator={false} bounces={false} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
           {/* ── Title + Favorite ── */}
           <View style={ams.titleSection}>
             <View style={{ flex: 1 }}>
@@ -908,6 +985,89 @@ function ArtifactModal({
           </TouchableOpacity>
         </View>
       </Animated.View>
+
+      {showModelViewer && artifact.model_url && (
+        <View style={[StyleSheet.absoluteFill, ams.modelViewerScreen]}>
+          {!modelViewerError && modelViewerBaseUrl ? (
+            <WebView
+              source={{
+                html: createModelViewerHtml(artifact.model_url, artifact.name),
+                baseUrl: modelViewerBaseUrl,
+              }}
+              style={ams.modelViewerWebView}
+              originWhitelist={['*']}
+              javaScriptEnabled
+              domStorageEnabled
+              onError={() => setModelViewerError(true)}
+              onMessage={(e) => {
+                try {
+                  const msg = JSON.parse(e.nativeEvent.data);
+                  if (msg.type === 'progress') {
+                    setModelLoadProgress(msg.value);
+                  } else if (msg.type === 'loaded') {
+                    setModelLoadProgress(100);
+                    setModelLoaded(true);
+                  } else if (msg.type === 'error') {
+                    setModelViewerError(true);
+                  }
+                } catch (_) {}
+              }}
+            />
+          ) : (
+            <View style={ams.modelViewerError}>
+              <Ionicons name="alert-circle-outline" size={36} color={C.gold} />
+              <Text style={ams.modelViewerErrorText}>
+                {modelViewerError
+                  ? 'The 3D viewer could not be loaded.'
+                  : 'This 3D model URL is invalid or insecure.'}
+              </Text>
+            </View>
+          )}
+
+          {/* Loading overlay — shown until model fires 'loaded' */}
+          {!modelLoaded && !modelViewerError && modelViewerBaseUrl && (
+            <View style={ams.modelLoadingOverlay} pointerEvents="none">
+              <View style={ams.modelLoadingCard}>
+                <View style={ams.modelLoadingIconWrap}>
+                  <Ionicons name="cube-outline" size={28} color={C.gold} />
+                </View>
+                <Text style={ams.modelLoadingTitle}>Loading 3D Artifact</Text>
+                <Text style={ams.modelLoadingName} numberOfLines={1}>{artifact.name}</Text>
+                {/* Progress bar track */}
+                <View style={ams.modelProgressTrack}>
+                  <View style={[ams.modelProgressFill, { width: `${modelLoadProgress}%` }]} />
+                </View>
+                {/* Percentage label */}
+                <Text style={ams.modelProgressPct}>
+                  {modelLoadProgress > 0 ? `${modelLoadProgress}%` : 'Preparing…'}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          <View style={[ams.modelViewerHeader, { paddingTop: insets.top + 12 }]}>
+            <View style={ams.modelViewerTitleWrap}>
+              <Text style={ams.modelViewerEyebrow}>3D ARTIFACT</Text>
+              <Text style={ams.modelViewerTitle} numberOfLines={1}>{artifact.name}</Text>
+            </View>
+            <TouchableOpacity
+              style={ams.modelViewerCloseBtn}
+              onPress={closeModelViewer}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Close 3D viewer and return to artifact details"
+            >
+              <Ionicons name="close" size={22} color="#fff" />
+            </TouchableOpacity>
+          </View>
+          {modelLoaded && (
+            <View pointerEvents="none" style={ams.modelViewerHint}>
+              <Ionicons name="hand-left-outline" size={15} color={C.gold} />
+              <Text style={ams.modelViewerHintText}>Drag to rotate · Pinch to zoom</Text>
+            </View>
+          )}
+        </View>
+      )}
     </Modal>
   );
 }
@@ -922,6 +1082,139 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     overflow: 'hidden',
     shadowColor: C.ink, shadowOpacity: 0.28,
     shadowOffset: { width: 0, height: -6 }, shadowRadius: 22, elevation: 26,
+  },
+  modelViewerScreen: {
+    backgroundColor: '#100e0b',
+  },
+  modelLoadingOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(10,8,6,0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  modelLoadingCard: {
+    width: '100%',
+    backgroundColor: 'rgba(26,22,18,0.95)',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.3)',
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+  },
+  modelLoadingIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(201,168,76,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  modelLoadingTitle: {
+    color: '#f1e8d2',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  modelLoadingName: {
+    color: 'rgba(241,232,210,0.55)',
+    fontSize: 12,
+    fontWeight: '500',
+    maxWidth: '100%',
+  },
+  modelProgressTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    overflow: 'hidden',
+    marginTop: 6,
+  },
+  modelProgressFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#C9A84C',
+  },
+  modelProgressPct: {
+    color: '#C9A84C',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  modelViewerWebView: {
+    flex: 1,
+    backgroundColor: '#100e0b',
+  },
+  modelViewerHeader: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: 'rgba(10,8,6,0.55)',
+    zIndex: 10,
+  },
+  modelViewerTitleWrap: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  modelViewerEyebrow: {
+    color: C.gold,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+  modelViewerTitle: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  modelViewerCloseBtn: {
+    width: 42, height: 42,
+    alignItems: 'center', justifyContent: 'center',
+    borderRadius: 21,
+    backgroundColor: 'rgba(30,27,23,0.75)',
+    borderWidth: 1, borderColor: C.borderGold,
+  },
+  modelViewerHint: {
+    position: 'absolute',
+    bottom: 38,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 30,
+    backgroundColor: 'rgba(10,8,6,0.72)',
+    borderWidth: 1,
+    borderColor: C.borderGold,
+  },
+  modelViewerHintText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  modelViewerError: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 30,
+  },
+  modelViewerErrorText: {
+    color: '#f1e8d2',
+    textAlign: 'center',
+    fontSize: 15,
+    lineHeight: 22,
   },
 
   // ── Hero ──

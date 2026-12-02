@@ -13,6 +13,7 @@ export type Artifact = {
   qr_code: string | null;
   qr_value?: string | null;
   created_at: string;
+  model_url?: string | null;
   date?: string;
   image_url?: string;
   is_exhibition?: boolean;
