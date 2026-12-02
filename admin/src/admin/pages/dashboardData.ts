@@ -6,6 +6,7 @@ import {
   TourFeedbackRow,
   TourFeedbackStats,
 } from "../types";
+import { startOfNextUtcDay, startOfUtcDay } from "../utils/dateTime";
 
 const queryCount = async (table: string, filter?: Record<string, unknown>) => {
   let query = supabase.from(table).select("id", { head: true, count: "exact" });
@@ -17,6 +18,23 @@ const queryCount = async (table: string, filter?: Record<string, unknown>) => {
 
   const { count, error } = await query;
   if (error) return 0;
+  return count ?? 0;
+};
+
+const queryCountInRange = async (
+  table: string,
+  column: string,
+  fromDate?: string,
+  toDate?: string,
+) => {
+  if (!fromDate || !toDate) return queryCount(table);
+
+  let query = supabase.from(table).select("id", { head: true, count: "exact" });
+  if (fromDate) query = query.gte(column, startOfUtcDay(fromDate));
+  if (toDate) query = query.lt(column, startOfNextUtcDay(toDate));
+
+  const { count, error } = await query;
+  if (error) throw error;
   return count ?? 0;
 };
 
@@ -51,6 +69,39 @@ export async function fetchDashboardStats(
   fromDate?: string,
   toDate?: string,
 ): Promise<DashboardStats> {
+  const fetchVisitorRows = async () => {
+    const start =
+      fromDate ??
+      new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    let query = supabase
+      .from("users")
+      .select("created_at")
+      .gte("created_at", startOfUtcDay(start))
+      .order("created_at", { ascending: true });
+    if (toDate) query = query.lt("created_at", startOfNextUtcDay(toDate));
+    const { data, error } = await query;
+    if (error) throw error;
+    return data as Array<{ created_at?: string | null }>;
+  };
+  const ratingSummariesRequest = (async () => {
+    let query = supabase.from("user_ratings").select("rating");
+    if (fromDate && toDate) {
+      query = query
+        .gte("created_at", startOfUtcDay(fromDate))
+        .lt("created_at", startOfNextUtcDay(toDate));
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    return (data ?? []).map(({ rating }) => ({
+      count_1: rating === 1 ? 1 : 0,
+      count_2: rating === 2 ? 1 : 0,
+      count_3: rating === 3 ? 1 : 0,
+      count_4: rating === 4 ? 1 : 0,
+      count_5: rating === 5 ? 1 : 0,
+    }));
+  })();
   const [
     artifacts,
     users,
@@ -62,24 +113,12 @@ export async function fetchDashboardStats(
     visitorRows,
     liveResponse,
   ] = await Promise.all([
-    queryCount("artifacts"),
-    queryCount("users"),
+    queryCountInRange("artifacts", "created_at", fromDate, toDate),
+    queryCountInRange("users", "created_at", fromDate, toDate),
     fetchActiveUserCount(5),
     // schema now uses 'active' / 'inactive' for user status
     queryCount("users", { status: "inactive" }),
-    querySafe(async () => {
-      const { data, error } = await supabase
-        .from("artifact_rating_summary")
-        .select("count_1, count_2, count_3, count_4, count_5");
-      if (error) throw error;
-      return data as Array<{
-        count_1?: number | null;
-        count_2?: number | null;
-        count_3?: number | null;
-        count_4?: number | null;
-        count_5?: number | null;
-      }>;
-    }),
+    ratingSummariesRequest,
     querySafe(async () => {
       const { count, error } = await supabase
         .from("artifacts")
@@ -89,21 +128,7 @@ export async function fetchDashboardStats(
       return count ?? 0;
     }),
     queryCount("audio_guides"),
-    querySafe(async () => {
-      // Use fromDate if provided, otherwise default to 6 days ago (7-day window)
-      const start = fromDate
-        ? new Date(fromDate).toISOString()
-        : new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString();
-      let q = supabase
-        .from("users")
-        .select("created_at")
-        .gte("created_at", start)
-        .order("created_at", { ascending: true });
-      if (toDate) q = q.lte("created_at", toDate + "T23:59:59");
-      const { data, error } = await q;
-      if (error) throw error;
-      return data as Array<{ created_at?: string | null }>;
-    }),
+    fromDate && toDate ? fetchVisitorRows() : querySafe(fetchVisitorRows),
     querySafe(async () => {
       const { data, error } = await supabase
         .from("live_mass")
@@ -142,13 +167,14 @@ export async function fetchDashboardStats(
   );
   const averageRating = reviews ? totalRating / reviews : 0;
 
-  // Build trend days spanning from fromDate to today
+  // Keep the report trend within its selected period.
   const startMs = fromDate
     ? new Date(fromDate).getTime()
     : Date.now() - 6 * 24 * 60 * 60 * 1000;
+  const endMs = toDate ? new Date(startOfUtcDay(toDate)).getTime() : Date.now();
   const totalDays = Math.max(
     1,
-    Math.round((Date.now() - startMs) / (24 * 60 * 60 * 1000)) + 1,
+    Math.floor((endMs - startMs) / (24 * 60 * 60 * 1000)) + 1,
   );
   const trendDays = Array.from({ length: totalDays }).map((_, index) => {
     const date = new Date(startMs + index * 24 * 60 * 60 * 1000);
@@ -184,15 +210,26 @@ export async function fetchDashboardStats(
   };
 }
 
-export async function fetchUserDemographics(): Promise<DashboardDemographics> {
-  const rowsResponse = await querySafe(async () => {
+export async function fetchUserDemographics(
+  fromDate?: string,
+  toDate?: string,
+): Promise<DashboardDemographics> {
+  const fetchRows = async () => {
     // Read structured location columns instead of the raw Address string
-    const { data, error } = await supabase
+    let query = supabase
       .from("users")
       .select("gender, age, country, province, city");
+    if (fromDate && toDate) {
+      query = query
+        .gte("created_at", startOfUtcDay(fromDate))
+        .lt("created_at", startOfNextUtcDay(toDate));
+    }
+    const { data, error } = await query;
     if (error) throw error;
     return data as Array<Record<string, any>>;
-  });
+  };
+  const rowsResponse =
+    fromDate && toDate ? await fetchRows() : await querySafe(fetchRows);
 
   const rows = Array.isArray(rowsResponse) ? rowsResponse : [];
 
@@ -264,19 +301,31 @@ const defaultTourFeedbackStats: TourFeedbackStats = {
   recentFeedback: [],
 };
 
-export async function fetchTourFeedbackStats(): Promise<TourFeedbackStats> {
+export async function fetchTourFeedbackStats(
+  fromDate?: string,
+  toDate?: string,
+): Promise<TourFeedbackStats> {
   // Fetch all rows directly from the tour_feedback table — no views needed.
   // The authenticated admin policy in sql/tour_feedback.sql grants this read.
-  const allRowsResponse = await querySafe(async () => {
-    const { data, error } = await supabase
+  const fetchRows = async () => {
+    let query = supabase
       .from("tour_feedback")
       .select(
-        "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, would_recommend, total_artifacts, submitted_at",
-      )
-      .order("submitted_at", { ascending: false });
+        "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, sentiment, would_recommend, total_artifacts, submitted_at",
+      );
+    if (fromDate && toDate) {
+      query = query
+        .gte("submitted_at", startOfUtcDay(fromDate))
+        .lt("submitted_at", startOfNextUtcDay(toDate));
+    }
+    const { data, error } = await query.order("submitted_at", {
+      ascending: false,
+    });
     if (error) throw error;
     return data as TourFeedbackRow[];
-  });
+  };
+  const allRowsResponse =
+    fromDate && toDate ? await fetchRows() : await querySafe(fetchRows);
 
   const all: TourFeedbackRow[] = Array.isArray(allRowsResponse)
     ? allRowsResponse

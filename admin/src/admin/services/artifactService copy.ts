@@ -33,10 +33,6 @@ export async function generateArtifactAudio(
   voiceName?: string,
   speakingRate?: number,
 ): Promise<{ success: boolean; audioUrl: string; error?: string }> {
-  // Diagnostic information
-  console.log("[AZURE TTS] Artifact ID:", artifactId);
-  console.log("[AZURE TTS] Language:", language);
-
   const uuidPattern =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

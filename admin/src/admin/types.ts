@@ -22,6 +22,7 @@ export type Artifact = {
   qr_value?: string | null;
   description?: string | null;
   image_url?: string | null;
+  model_url?: string | null;
   creator?: string | null;
   Historical_Significance?: string | null;
   created_at?: string | null;
@@ -111,6 +112,7 @@ export type TourFeedbackRow = {
   heard_from: string[];
   highlights: string | null;
   suggestions: string | null;
+  sentiment: "positive" | "neutral" | "negative" | null;
   would_recommend: boolean;
   total_artifacts: number;
   submitted_at: string;

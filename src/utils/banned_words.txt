@@ -1,0 +1,533 @@
+# ---------------- TAGALOG / FILIPINO ----------------
+putang ina
+putangina
+putang ina mo
+putanginamo
+putangina mo
+tangina
+tang ina
+tanga
+tang ina mo
+tangina mo
+kingina
+kinginamo
+inamo
+ina mo
+potangina
+potang ina
+puta
+putang
+putcha
+pucha
+punyeta
+puñeta
+leche
+lintik
+lintek
+pakshet
+pakshit
+pakyu
+pak yu
+buwisit
+bwisit
+bwiset
+hayop ka
+hayup
+hinayupak
+animal ka
+gago
+gaga
+gagu
+tarantado
+tarantada
+ulol
+ulul
+bobo
+bobong
+tanga
+tangang
+engot
+shunga
+ungas
+gunggong
+siraulo
+sira ulo
+kupal
+kupal ka
+hudas
+demonyo
+demonyo ka
+walang kwenta
+hampaslupa
+hindot
+hindutan
+kantot
+kantutan
+kantotin
+iyot
+iyutan
+jakol
+jakolero
+salsal
+chupa
+tsupa
+supsop
+puke
+puki
+pekpek
+pukinangina
+pukinang ina
+pokpok
+pokpok ka
+burat
+etits
+titi
+tite
+tamod
+bayag
+bulbol
+suso
+malandi
+higad
+kerengkeng
+bilat
+bastos
+tae
+tae ka
+ampota
+amputa
+amputangina
+ampucha
+pisti
+piste
+pesteng yawa
+pesteng
+yawa
+atay
+buang
+bugok
+buwang
+lecheng
+lechugas
+susmaryosep
+inutil
+bwakananginamo
+bwakanang ina
+bwakanang
+walanghiya
+walang hiya
+hayop
+salot
+gagong
+gagita
+ogag
+ogags
+tarantadong
+pota
+potah
+shet
+sheet
+syet
+pakingshet
+pakingsyet
+pakingshit
+pakyu ka
+sakit sa ulo ka
+tanginamo
+tangina mo
+kantutan tayo
+hindutan tayo
+
+# ---------------- CEBUANO / BISAYA ----------------
+yawa ka
+pisting yawa
+piste yawa
+buang ka
+atay ka
+iring
+bilat ka
+oten
+otin
+bayot
+lubot
+buyag
+animal ka
+yawaa
+giatay
+gago ka
+
+# ---------------- ILOCANO ----------------
+ukinnam
+ukininam
+puki ni nanangmo
+ukinnam ti ina mo
+kayat ko ti kantutan
+
+# ---------------- ENGLISH ----------------
+fuck
+fucker
+fucking
+fucked
+motherfucker
+mother fucker
+motherfucking
+fuk
+fck
+fuq
+shit
+shitty
+bullshit
+bitch
+bitches
+son of a bitch
+bastard
+asshole
+arsehole
+ass
+dick
+dickhead
+cock
+cocksucker
+prick
+pussy
+cunt
+twat
+whore
+slut
+skank
+hoe
+douche
+douchebag
+wanker
+tosser
+bollocks
+bugger
+jerk off
+jackass
+dumbass
+dumbfuck
+retard
+retarded
+moron
+idiot
+cum
+cumshot
+blowjob
+handjob
+anal
+dildo
+porn
+porno
+pornography
+rape
+rapist
+molest
+masturbate
+masturbation
+orgasm
+boobs
+tits
+titties
+nipple
+penis
+vagina
+nigger
+nigga
+faggot
+fag
+dyke
+tranny
+chink
+gook
+spic
+kike
+wetback
+paki
+coon
+cracker
+
+# ---------------- SPANISH ----------------
+puta
+puto
+mierda
+cabron
+cabrón
+pendejo
+pendeja
+coño
+joder
+verga
+chingar
+chingada
+chingadera
+chinga tu madre
+hijo de puta
+hijueputa
+culero
+culo
+mamada
+mamón
+marica
+maricón
+gilipollas
+capullo
+zorra
+pinche
+concha
+la concha de tu madre
+boludo
+pelotudo
+carajo
+
+# ---------------- FRENCH ----------------
+merde
+putain
+connard
+connasse
+salope
+enculé
+encule
+foutre
+bordel
+nique ta mère
+ntm
+fils de pute
+pute
+bite
+couilles
+con
+conne
+batard
+bâtard
+
+# ---------------- GERMAN ----------------
+scheisse
+scheiße
+arschloch
+fotze
+wichser
+hurensohn
+hure
+schlampe
+fick dich
+ficken
+verdammt
+schwuchtel
+mistkerl
+depp
+
+# ---------------- ITALIAN ----------------
+cazzo
+merda
+stronzo
+stronza
+vaffanculo
+puttana
+troia
+figlio di puttana
+minchia
+coglione
+porco dio
+bastardo
+
+# ---------------- PORTUGUESE ----------------
+caralho
+porra
+puta
+foda-se
+fodase
+buceta
+cu
+filho da puta
+fdp
+vai tomar no cu
+viado
+cacete
+merda
+arrombado
+
+# ---------------- INDONESIAN / MALAY ----------------
+anjing
+anjir
+babi
+bangsat
+bajingan
+kontol
+memek
+ngentot
+jancok
+jancuk
+asu
+tai
+kimak
+pukimak
+sial
+bodoh
+sundal
+pantat
+celaka
+lancau
+puki mak kau
+
+# ---------------- THAI (romanized) ----------------
+hia
+ai hia
+ee hia
+kwai
+ai kwai
+satta
+mueng
+ai sat
+
+# ---------------- VIETNAMESE ----------------
+dit me
+dit con me
+dm
+dcm
+cac
+lon
+con cho
+do ngu
+mat day
+
+# ---------------- JAPANESE (romaji) ----------------
+kuso
+chikushou
+baka
+aho
+kisama
+temee
+yarimasu
+chinko
+manko
+
+# ---------------- KOREAN (romanized) ----------------
+sibal
+ssibal
+gaesaekki
+gae saekki
+byeongsin
+jiral
+jot
+nyeon
+ssibaljomna
+
+# ---------------- CHINESE (pinyin) ----------------
+cao ni ma
+cnm
+sha bi
+shabi
+ta ma de
+tmd
+wo cao
+gun dan
+wang ba dan
+ni ma si le
+biao zi
+hundan
+
+# ---------------- HINDI / URDU (romanized) ----------------
+madarchod
+behenchod
+bhenchod
+bhosdike
+bhosdi
+chutiya
+chutiye
+gandu
+gaand
+harami
+haramzada
+randi
+lund
+lauda
+kutta
+kutti
+saala
+kamina
+
+# ---------------- ARABIC (romanized) ----------------
+kus
+kuss
+kus ummak
+sharmouta
+sharmuta
+ibn sharmouta
+ibn el sharmouta
+manyak
+ayri
+ayre
+zebi
+zeb
+khara
+kalb
+ibn kalb
+
+# ---------------- RUSSIAN (romanized) ----------------
+blyat
+blyad
+suka
+suka blyat
+huy
+hui
+pizda
+pizdec
+yebat
+ebat
+mudak
+govno
+zalupa
+pidor
+pidoras
+
+# ---------------- TURKISH ----------------
+siktir
+orospu
+orospu cocugu
+amk
+amina koyayim
+yarrak
+pic
+göt
+got
+ibne
+gavat
+pezevenk
+
+# ---------------- DUTCH ----------------
+kut
+kanker
+tering
+klootzak
+hoer
+lul
+godverdomme
+verdomme
+flikker
+trut
+
+# ---------------- COMMON EVASION / LEET VARIANTS ----------------
+fuck
+fuck
+fuxk
+phuck
+shit
+sh1t
+b!tch
+b1tch
+a$$hole
+d1ck
+c0ck
+p*ssy
+pvta
+put@
+put4ng ina
+t4ngina
+g@go
+g4go
+b0bo
+t@nga
+ul0l
+p0kpok
+j@kol
+

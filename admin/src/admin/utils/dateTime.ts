@@ -21,3 +21,13 @@ export function toIsoDateTime(value: string): string {
 
   return date.toISOString();
 }
+
+export function startOfUtcDay(date: string): string {
+  return `${date}T00:00:00.000Z`;
+}
+
+export function startOfNextUtcDay(date: string): string {
+  const nextDay = new Date(startOfUtcDay(date));
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  return nextDay.toISOString();
+}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ThemeProvider, useTheme } from "@/utils/theme";
 import { navPages, pageTitleMap, type PageKey } from "./navigation";
+import { Toaster } from "@/components/ui/sonner";
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ArtifactsPage = lazy(() => import("./pages/ArtifactsPage"));
@@ -298,6 +299,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <ThemeProvider>
       <div className="admin-scope min-h-screen bg-background text-foreground antialiased">
         {children}
+        <Toaster position="top-right" richColors closeButton />
       </div>
     </ThemeProvider>
   );

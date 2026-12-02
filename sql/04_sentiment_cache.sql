@@ -54,4 +54,4 @@ create index if not exists idx_tour_feedback_sentiment
   where sentiment is not null;
 
 comment on column public.tour_feedback.sentiment is
-  'Client-scored label derived from highlights + suggestions. positive | neutral | negative.';
+  'Label returned by the Senlysis Sentiment API. positive | neutral | negative.';

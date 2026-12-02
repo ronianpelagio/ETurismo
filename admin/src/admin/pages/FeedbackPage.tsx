@@ -31,6 +31,7 @@ import {
   Sentiment,
   SENTIMENT_STYLES,
 } from "../utils/sentiment";
+import { startOfNextUtcDay, startOfUtcDay } from "../utils/dateTime";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -111,23 +112,13 @@ function ExpandedFeedback({ fb }: { fb: TourFeedbackRow }) {
       className="overflow-hidden"
     >
       <div className="border-t border-border bg-muted/20 px-4 py-3 grid gap-3 sm:grid-cols-2">
-        {fb.highlights ? (
+        {fb.highlights || fb.suggestions ? (
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-              {t("dashboard.positiveComments")}
+              Visitor comments
             </p>
             <p className="text-xs text-foreground leading-relaxed">
-              {fb.highlights}
-            </p>
-          </div>
-        ) : null}
-        {fb.suggestions ? (
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-              {t("dashboard.negativeComments")}
-            </p>
-            <p className="text-xs text-foreground leading-relaxed">
-              {fb.suggestions}
+              {fb.highlights || fb.suggestions}
             </p>
           </div>
         ) : null}
@@ -186,54 +177,60 @@ export default function FeedbackPage() {
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
 
-  const fetchFeedback = useCallback(async (dateRange?: PrintRange | null) => {
-    setLoading(true);
-    setError(null);
-    try {
-      let query = supabase
-        .from("tour_feedback")
-        .select(
-          "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, would_recommend, total_artifacts, submitted_at",
-        )
-        .order(sortField, { ascending: sortDir === "asc" });
+  const fetchFeedback = useCallback(
+    async (dateRange?: PrintRange | null) => {
+      setLoading(true);
+      setError(null);
+      try {
+        let query = supabase
+          .from("tour_feedback")
+          .select(
+            "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, sentiment, would_recommend, total_artifacts, submitted_at",
+          )
+          .order(sortField, { ascending: sortDir === "asc" });
 
-      if (filter.rating !== null)
-        query = query.eq("overall_rating", filter.rating);
-      if (filter.recommend !== null)
-        query = query.eq("would_recommend", filter.recommend);
-      if (filter.visitType) query = query.eq("visit_type", filter.visitType);
+        if (filter.rating !== null)
+          query = query.eq("overall_rating", filter.rating);
+        if (filter.recommend !== null)
+          query = query.eq("would_recommend", filter.recommend);
+        if (filter.visitType) query = query.eq("visit_type", filter.visitType);
 
-      // Apply date range from print modal when present
-      if (dateRange) {
-        query = query.gte("submitted_at", dateRange.from);
-        query = query.lte("submitted_at", dateRange.to + "T23:59:59");
+        // Apply date range from print modal when present
+        if (dateRange) {
+          query = query
+            .gte("submitted_at", startOfUtcDay(dateRange.from))
+            .lt("submitted_at", startOfNextUtcDay(dateRange.to));
+        }
+
+        const { data, error: qErr } = await query;
+        if (qErr) throw qErr;
+
+        const allRows = (data ?? []) as TourFeedbackRow[];
+
+        // Summary stats
+        const total = allRows.length;
+        const avgRating = total
+          ? allRows.reduce((s, r) => s + r.overall_rating, 0) / total
+          : 0;
+        const yesCount = allRows.filter((r) => r.would_recommend).length;
+        const recommendPct = total ? Math.round((yesCount / total) * 100) : 0;
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const last7d = allRows.filter(
+          (r) => new Date(r.submitted_at) >= sevenDaysAgo,
+        ).length;
+
+        setSummary({ total, avgRating, recommendPct, last7d });
+        setRows(allRows);
+        return true;
+      } catch (err: any) {
+        setError(err?.message || "Unable to load feedback.");
+        return false;
+      } finally {
+        setLoading(false);
       }
-
-      const { data, error: qErr } = await query;
-      if (qErr) throw qErr;
-
-      const allRows = (data ?? []) as TourFeedbackRow[];
-
-      // Summary stats
-      const total = allRows.length;
-      const avgRating = total
-        ? allRows.reduce((s, r) => s + r.overall_rating, 0) / total
-        : 0;
-      const yesCount = allRows.filter((r) => r.would_recommend).length;
-      const recommendPct = total ? Math.round((yesCount / total) * 100) : 0;
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-      const last7d = allRows.filter(
-        (r) => new Date(r.submitted_at) >= sevenDaysAgo,
-      ).length;
-
-      setSummary({ total, avgRating, recommendPct, last7d });
-      setRows(allRows);
-    } catch (err: any) {
-      setError(err?.message || "Unable to load feedback.");
-    } finally {
-      setLoading(false);
-    }
-  }, [sortField, sortDir, filter]);
+    },
+    [sortField, sortDir, filter],
+  );
 
   useEffect(() => {
     fetchFeedback();
@@ -255,11 +252,9 @@ export default function FeedbackPage() {
 
     if (sentimentFilter !== "all") {
       list = list.filter((r) => {
-        // Score combined text from both comment fields
-        const combined = [r.highlights, r.suggestions]
-          .filter(Boolean)
-          .join(" ");
-        return analyzeSentiment(combined).sentiment === sentimentFilter;
+        const combined = r.highlights ?? r.suggestions ?? "";
+        const sentiment = r.sentiment ?? (combined ? analyzeSentiment(combined).sentiment : null);
+        return sentiment === sentimentFilter;
       });
     }
 
@@ -280,9 +275,9 @@ export default function FeedbackPage() {
       : rows;
     const counts = { positive: 0, neutral: 0, negative: 0 };
     base.forEach((r) => {
-      const combined = [r.highlights, r.suggestions].filter(Boolean).join(" ");
-      const s = analyzeSentiment(combined).sentiment;
-      counts[s]++;
+      const combined = r.highlights ?? r.suggestions ?? "";
+      const sentiment = r.sentiment ?? (combined ? analyzeSentiment(combined).sentiment : null);
+      if (sentiment) counts[sentiment]++;
     });
     return counts;
   }, [rows, search]);
@@ -407,7 +402,7 @@ export default function FeedbackPage() {
               variant="outline"
               size="sm"
               className="gap-1.5 rounded-xl text-xs print:hidden"
-              onClick={fetchFeedback}
+              onClick={() => fetchFeedback()}
             >
               <RefreshCw className="h-3 w-3" />
               {t("feedback.refresh")}
@@ -723,26 +718,14 @@ export default function FeedbackPage() {
                             {fb.total_artifacts}
                           </td>
 
-                          {/* Positive comment */}
+                          {/* Visitor comment */}
                           <td className="px-4 py-3 max-w-[220px]">
                             <div className="space-y-1">
-                              {fb.highlights ? (
-                                <div className="flex items-start gap-1">
-                                  <ThumbsUp className="h-3 w-3 mt-0.5 shrink-0 text-emerald-500" />
-                                  <p className="truncate text-[11px] text-muted-foreground">
-                                    {fb.highlights}
-                                  </p>
-                                </div>
-                              ) : null}
-                              {fb.suggestions ? (
-                                <div className="flex items-start gap-1">
-                                  <ThumbsDown className="h-3 w-3 mt-0.5 shrink-0 text-red-400" />
-                                  <p className="truncate text-[11px] text-muted-foreground/70 italic">
-                                    {fb.suggestions}
-                                  </p>
-                                </div>
-                              ) : null}
-                              {!fb.highlights && !fb.suggestions && (
+                              {fb.highlights || fb.suggestions ? (
+                                <p className="truncate text-[11px] text-muted-foreground">
+                                  {fb.highlights || fb.suggestions}
+                                </p>
+                              ) : (
                                 <span className="text-muted-foreground/40">
                                   —
                                 </span>
@@ -753,16 +736,16 @@ export default function FeedbackPage() {
                           {/* Sentiment badge */}
                           <td className="px-4 py-3">
                             {(() => {
-                              const combined = [fb.highlights, fb.suggestions]
-                                .filter(Boolean)
-                                .join(" ");
+                              const combined = fb.highlights ?? fb.suggestions ?? "";
                               if (!combined)
                                 return (
                                   <span className="text-muted-foreground/40">
                                     —
                                   </span>
                                 );
-                              const { sentiment } = analyzeSentiment(combined);
+                              const sentiment =
+                                fb.sentiment ??
+                                analyzeSentiment(combined).sentiment;
                               return (
                                 <Badge
                                   variant="outline"
@@ -919,8 +902,8 @@ export default function FeedbackPage() {
           setPrintRange(range);
           setShowPrintModal(false);
           // Re-fetch rows filtered to the chosen date range, then print
-          await fetchFeedback(range);
-          setTimeout(() => window.print(), 100);
+          const loaded = await fetchFeedback(range);
+          if (loaded) setTimeout(() => window.print(), 100);
         }}
       />
     </div>

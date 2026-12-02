@@ -7,6 +7,7 @@ const config = getDefaultConfig(__dirname);
 
 // Enable CSS support for NativeWind
 config.resolver.sourceExts.push('mjs', 'cjs');
+config.resolver.assetExts.push('txt');
 
 module.exports = withNativeWind(config, {
   input: './global.css', // entry CSS file for NativeWind

@@ -52,6 +52,72 @@ Use `npm run android`, `npm run ios`, or `npm run web` for a specific platform.
 
 Privileged Supabase secret or service-role keys must only be configured on the backend. Never use them in `VITE_` or `EXPO_PUBLIC_` variables.
 
+### Fish Audio for local languages
+
+Bisaya (`ceb`), Ilocano (`ilo`), and Hiligaynon (`hil`) narration uses the
+`generate-fish-artifact-audio` Supabase Edge Function. It stores generated MP3s
+in the existing `artifacts-audio` bucket and writes the public URL to the
+matching `artifact_translations.audio_url` row.
+
+Deploy the function and configure the Fish Audio API key as a Supabase
+Function secret; never add it to an admin `.env` file or a `VITE_` variable:
+
+```bash
+supabase link --project-ref your_project_ref
+supabase secrets set FISH_AUDIO_API_KEY=your_rotated_key
+supabase functions deploy generate-fish-artifact-audio
+```
+
+The function also needs the default `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
+`SUPABASE_SERVICE_ROLE_KEY` Function secrets. If an API key was shared in
+chat, revoke it and create a replacement before configuring the function.
+
+### 3D artifact storage (Cloudflare R2)
+
+Artifact GLB files upload directly from the admin browser to Cloudflare R2
+using a short-lived URL signed by a Supabase Edge Function. R2 credentials stay
+in Supabase Function secrets; never put them in `admin/.env.local` or a `VITE_`
+variable.
+
+1. Create a **Standard** R2 bucket (for example, `etorismo-artifact-models`).
+   Enable its public `r2.dev` URL for the preview, and copy that URL as
+   `R2_PUBLIC_BASE_URL`. The `r2.dev` endpoint is intended for development;
+   use a custom domain for production.
+2. Create an R2 API token with **Object Read & Write** access limited to this
+   bucket. Copy the account ID, access key ID, and secret access key.
+3. Configure the bucket's CORS policy. Replace the example production origin
+   with the actual admin site origin:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": [
+         "http://localhost:5173",
+         "https://admin.example.com"
+       ],
+       "AllowedMethods": ["GET", "HEAD", "PUT"],
+       "AllowedHeaders": ["Content-Type", "Range"],
+       "ExposeHeaders": ["ETag"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+4. Link the Supabase CLI to the project, set the Function secrets, and deploy
+   the upload signer:
+
+   ```bash
+   supabase secrets set R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET_NAME=etorismo-artifact-models R2_PUBLIC_BASE_URL=https://pub-....r2.dev
+   supabase functions deploy create-artifact-model-upload
+   ```
+
+R2's free tier currently includes 10 GB-month of Standard storage, one million
+Class A operations, ten million Class B operations, and free egress. Usage above
+the included amounts may be charged; monitor the Cloudflare dashboard. See
+[R2 pricing](https://developers.cloudflare.com/r2/pricing/),
+[presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/),
+and [bucket CORS](https://developers.cloudflare.com/r2/buckets/cors/).
+
 ## Database
 
 Run the scripts in `sql/` through the Supabase SQL editor. Every table exposed through the Data API should have Row Level Security enabled and policies reviewed before production deployment.

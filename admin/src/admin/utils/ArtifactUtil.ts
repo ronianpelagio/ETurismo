@@ -295,7 +295,6 @@ export async function translateAllLanguages(
     try {
       const name = await translateFull(sourceName, lang.googleCode);
       (result as any)[lang.dbName] = name;
-      console.log(`✅ ${lang.label} name:`, name);
     } catch (err: any) {
       console.error(`Failed to translate ${lang.label} name:`, err.message);
       (result as any)[lang.dbName] = sourceName;
@@ -305,7 +304,6 @@ export async function translateAllLanguages(
     try {
       const desc = await translateFull(sourceDesc, lang.googleCode);
       (result as any)[lang.dbDesc] = desc;
-      console.log(`✅ ${lang.label} description:`, desc.substring(0, 100));
     } catch (err: any) {
       console.error(
         `Failed to translate ${lang.label} description:`,
@@ -319,10 +317,6 @@ export async function translateAllLanguages(
       try {
         const histSig = await translateFull(sourceHistSig, lang.googleCode);
         (result as any)[lang.dbHistSig] = histSig;
-        console.log(
-          `✅ ${lang.label} historical significance:`,
-          histSig.substring(0, 100),
-        );
       } catch (err: any) {
         console.error(
           `Failed to translate ${lang.label} historical significance:`,

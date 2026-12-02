@@ -154,14 +154,16 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
     try {
       const [s, d, f] = await Promise.all([
         fetchDashboardStats(from, to),
-        fetchUserDemographics(),
-        fetchTourFeedbackStats(),
+        fetchUserDemographics(from, to),
+        fetchTourFeedbackStats(from, to),
       ]);
       setStats(s);
       setDemographics(d);
       setFeedbackStats(f);
+      return true;
     } catch (err: any) {
       setError(err?.message || "Unable to load dashboard.");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -595,8 +597,8 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
           setPrintRange(range);
           setShowPrintModal(false);
           // Re-fetch dashboard stats filtered to the chosen date range, then print
-          await load(range.from, range.to);
-          setTimeout(() => window.print(), 100);
+          const loaded = await load(range.from, range.to);
+          if (loaded) setTimeout(() => window.print(), 100);
         }}
       />
 

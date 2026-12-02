@@ -18,3 +18,5 @@ export const ARTIFACT_LANGUAGES = [
 ] as const;
 
 export type ArtifactLanguageCode = (typeof ARTIFACT_LANGUAGES)[number]["code"];
+
+export const FISH_AUDIO_LANGUAGES = ["ceb", "ilo", "hil"] as const;

@@ -1,10 +1,4 @@
-﻿import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+﻿import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -27,6 +21,9 @@ import {
   SkipBack,
   SkipForward,
   Gauge,
+  QrCode,
+  Download,
+  Printer,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "../services/supabase";
@@ -50,16 +47,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import { toast } from "sonner";
 import { translateAllLanguages } from "../utils/ArtifactUtil";
+import ModelViewerPreview from "../components/ModelViewerPreview";
 import {
   ARTIFACT_CATEGORIES as CATEGORIES,
   ARTIFACT_LANGUAGES as LANGUAGES,
   type ArtifactLanguageCode as LangCode,
 } from "../features/artifacts/config";
 import {
+  MAX_ARTIFACT_MODEL_SIZE_BYTES,
   dataUrlToBlob,
   generateArtifactAudio as generateAudioViaAPI,
   uploadArtifactImage as uploadImage,
+  uploadArtifactModel as uploadModel,
   upsertArtifactTranslation as upsertTranslation,
 } from "../services/artifactService";
 
@@ -71,7 +73,7 @@ const isValidArtifactId = (id: unknown): id is string =>
   typeof id === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-// Azure Speech voices, configured locally so the expired Railway API is not needed.
+// Azure Speech voice choices for languages supported by its Edge Function.
 const AZURE_VOICES: Record<
   LangCode,
   { name: string; description: string; gender: string }[]
@@ -88,43 +90,9 @@ const AZURE_VOICES: Record<
     },
     { name: "fil-PH-AngeloNeural", description: "Angelo", gender: "Male" },
   ],
-  // Azure has no dedicated Bisaya/Ilocano/Hiligaynon voices â€” use Filipino
-  ceb: [
-    {
-      name: "fil-PH-BlessicaNeural",
-      description: "Blessica (Bisaya)",
-      gender: "Female",
-    },
-    {
-      name: "fil-PH-AngeloNeural",
-      description: "Angelo (Bisaya)",
-      gender: "Male",
-    },
-  ],
-  ilo: [
-    {
-      name: "fil-PH-BlessicaNeural",
-      description: "Blessica (Ilocano)",
-      gender: "Female",
-    },
-    {
-      name: "fil-PH-AngeloNeural",
-      description: "Angelo (Ilocano)",
-      gender: "Male",
-    },
-  ],
-  hil: [
-    {
-      name: "fil-PH-BlessicaNeural",
-      description: "Blessica (Hiligaynon)",
-      gender: "Female",
-    },
-    {
-      name: "fil-PH-AngeloNeural",
-      description: "Angelo (Hiligaynon)",
-      gender: "Male",
-    },
-  ],
+  ceb: [],
+  ilo: [],
+  hil: [],
   ja: [
     { name: "ja-JP-NanamiNeural", description: "Nanami", gender: "Female" },
     { name: "ja-JP-KeitaNeural", description: "Keita", gender: "Male" },
@@ -146,6 +114,8 @@ const emptyForm = {
   category: CATEGORIES[0] as string,
   image_url: "",
   image_file: null as File | null,
+  model_url: "",
+  model_file: null as File | null,
   created_at: "",
   creator: "",
   historical_significance: "",
@@ -179,13 +149,52 @@ type AForm = typeof emptyForm;
 
 // keyed by lang code: audio_url from artifact_translations
 type AudioMap = Partial<Record<LangCode, string>>;
+type QrArtifact = Pick<Artifact, "id" | "name" | "qr_value" | "created_at">;
 
-function Spinner({ className = "" }: { className?: string }) {
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+function LoadingProgress({ label, value }: { label: string; value: number }) {
+  const progress = Math.max(0, Math.min(100, Math.round(value)));
+
   return (
-    <span
-      className={`inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`}
-    />
+    <div className="space-y-1.5" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-3 text-xs">
+        <span className="truncate text-muted-foreground">{label}</span>
+        <span className="shrink-0 font-medium tabular-nums">{progress}%</span>
+      </div>
+      <Progress value={progress} aria-label={label} className="h-2" />
+    </div>
   );
+}
+
+function useEstimatedProgress(
+  active: boolean,
+  setProgress: React.Dispatch<React.SetStateAction<number>>,
+) {
+  useEffect(() => {
+    if (!active) return;
+
+    const timer = window.setInterval(() => {
+      setProgress((current) => {
+        if (current >= 90) return current;
+        const increment = Math.max(1, Math.ceil((90 - current) * 0.05));
+        return Math.min(90, current + increment);
+      });
+    }, 400);
+
+    return () => window.clearInterval(timer);
+  }, [active, setProgress]);
 }
 
 // â”€â”€â”€ Audio Control Panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -351,7 +360,16 @@ export default function ArtifactsPage() {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [addedFrom, setAddedFrom] = useState("");
+  const [addedTo, setAddedTo] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [listError, setListError] = useState<string | null>(null);
+  const [qrManagerOpen, setQrManagerOpen] = useState(false);
+  const [qrArtifacts, setQrArtifacts] = useState<QrArtifact[]>([]);
+  const [selectedQrIds, setSelectedQrIds] = useState<Set<string>>(new Set());
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrExporting, setQrExporting] = useState(false);
+  const [qrError, setQrError] = useState<string | null>(null);
 
   // translations keyed by artifact_id -> lang -> ArtifactTranslation
   const [txMap, setTxMap] = useState<
@@ -365,11 +383,13 @@ export default function ArtifactsPage() {
   const [txIds, setTxIds] = useState<Partial<Record<LangCode, string>>>({});
   const [form, setForm] = useState<AForm>(emptyForm);
   const [imagePreview, setImagePreview] = useState("");
+  const [modelPreview, setModelPreview] = useState("");
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
   const [reviewQrPreview, setReviewQrPreview] = useState("");
   const [activeLang, setActiveLang] = useState<LangCode>("en");
   const [saving, setSaving] = useState(false);
   const [saveStep, setSaveStep] = useState("");
+  const [saveProgress, setSaveProgress] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -378,11 +398,26 @@ export default function ArtifactsPage() {
 
   const [translating, setTranslating] = useState(false);
   const [translateStep, setTranslateStep] = useState("");
+  const [translateProgress, setTranslateProgress] = useState(0);
 
   const [audioSaving, setAudioSaving] = useState(false);
   const [audioStep, setAudioStep] = useState("");
+  const [audioProgress, setAudioProgress] = useState(0);
   const [generatingAll, setGeneratingAll] = useState(false);
   const [audioStatus, setAudioStatus] = useState<Record<string, string>>({});
+
+  useEstimatedProgress(saving, setSaveProgress);
+  useEstimatedProgress(translating, setTranslateProgress);
+  useEstimatedProgress(audioSaving || generatingAll, setAudioProgress);
+
+  useEffect(() => {
+    if (!modelPreview.startsWith("blob:")) return;
+    return () => URL.revokeObjectURL(modelPreview);
+  }, [modelPreview]);
+
+  useEffect(() => {
+    if (!showModal) setModelPreview("");
+  }, [showModal]);
 
   const [availableVoices, setAvailableVoices] = useState<any[]>([]);
   const [selectedVoice, setSelectedVoice] = useState("");
@@ -409,13 +444,9 @@ export default function ArtifactsPage() {
   // â”€â”€ Fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   useEffect(() => {
-    fetchData(page);
-  }, [page]);
-
-  useEffect(() => {
     const voices = AZURE_VOICES[activeLang];
     setAvailableVoices(voices);
-    setSelectedVoice(voices[0].name);
+    setSelectedVoice(voices[0]?.name ?? "");
   }, [activeLang]);
 
   useEffect(() => {
@@ -432,57 +463,186 @@ export default function ArtifactsPage() {
     };
   }, [editingId, form.name, modalStep]);
 
-  const fetchData = async (p: number) => {
-    setLoading(true);
-    setListError(null);
-    try {
-      const offset = (p - 1) * PAGE_SIZE;
-      const { data, count, error } = await supabase
-        .from("artifacts")
-        .select("*", { count: "exact" })
-        .order("created_at", { ascending: false })
-        .range(offset, offset + PAGE_SIZE - 1);
-      if (error) throw error;
-      const arts = (data || []) as Artifact[];
-      setItems(arts);
-      setTotal(count || 0);
-
-      // fetch translations for this page
-      if (arts.length > 0) {
-        const ids = arts.map((a) => a.id);
-        const { data: txData } = await supabase
-          .from("artifact_translations")
-          .select("*")
-          .in("artifact_id", ids);
-        const map: Record<string, Record<string, ArtifactTranslation>> = {};
-        for (const tx of (txData || []) as ArtifactTranslation[]) {
-          if (!map[tx.artifact_id]) map[tx.artifact_id] = {};
-          map[tx.artifact_id][tx.language_code] = tx;
+  const fetchData = useCallback(
+    async (p: number) => {
+      setLoading(true);
+      setListError(null);
+      try {
+        const offset = (p - 1) * PAGE_SIZE;
+        let artifactsQuery = supabase
+          .from("artifacts")
+          .select("*", { count: "exact" })
+          .order("created_at", { ascending: sortOrder === "oldest" });
+        if (query.trim())
+          artifactsQuery = artifactsQuery.ilike("name", `%${query.trim()}%`);
+        if (category !== "all")
+          artifactsQuery = artifactsQuery.eq("category", category);
+        if (addedFrom) {
+          artifactsQuery = artifactsQuery.gte(
+            "created_at",
+            new Date(`${addedFrom}T00:00:00`).toISOString(),
+          );
         }
-        setTxMap(map);
+        if (addedTo) {
+          const endExclusive = new Date(`${addedTo}T00:00:00`);
+          endExclusive.setDate(endExclusive.getDate() + 1);
+          artifactsQuery = artifactsQuery.lt(
+            "created_at",
+            endExclusive.toISOString(),
+          );
+        }
+        const { data, count, error } = await artifactsQuery.range(
+          offset,
+          offset + PAGE_SIZE - 1,
+        );
+        if (error) throw error;
+        const arts = (data || []) as Artifact[];
+        setItems(arts);
+        setTotal(count || 0);
+
+        // fetch translations for this page
+        if (arts.length > 0) {
+          const ids = arts.map((a) => a.id);
+          const { data: txData } = await supabase
+            .from("artifact_translations")
+            .select("*")
+            .in("artifact_id", ids);
+          const map: Record<string, Record<string, ArtifactTranslation>> = {};
+          for (const tx of (txData || []) as ArtifactTranslation[]) {
+            if (!map[tx.artifact_id]) map[tx.artifact_id] = {};
+            map[tx.artifact_id][tx.language_code] = tx;
+          }
+          setTxMap(map);
+        }
+      } catch (e: any) {
+        setListError(e.message);
+      } finally {
+        setLoading(false);
       }
-    } catch (e: any) {
-      setListError(e.message);
+    },
+    [query, category, addedFrom, addedTo, sortOrder],
+  );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchData(page);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [fetchData, page]);
+
+  const filtered = items;
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const openQrManager = async () => {
+    setQrManagerOpen(true);
+    setQrLoading(true);
+    setQrError(null);
+    setSelectedQrIds(new Set());
+    try {
+      const allArtifacts: QrArtifact[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase
+          .from("artifacts")
+          .select("id, name, qr_value, created_at")
+          .order("created_at", { ascending: false })
+          .range(offset, offset + 999);
+        if (error) throw error;
+        const batch = (data || []) as QrArtifact[];
+        allArtifacts.push(...batch);
+        if (batch.length < 1000) break;
+      }
+      setQrArtifacts(allArtifacts);
+    } catch (error) {
+      setQrError(
+        error instanceof Error
+          ? error.message
+          : "Could not load artifact QR codes.",
+      );
     } finally {
-      setLoading(false);
+      setQrLoading(false);
     }
   };
 
-  const filtered = useMemo(() => {
-    let list = items;
-    if (category !== "all") list = list.filter((i) => i.category === category);
-    const q = query.toLowerCase().trim();
-    if (q)
-      list = list.filter(
-        (i) =>
-          i.name.toLowerCase().includes(q) ||
-          (i.category ?? "").toLowerCase().includes(q) ||
-          (txMap[i.id]?.en?.description ?? "").toLowerCase().includes(q),
-      );
-    return list;
-  }, [items, category, query, txMap]);
+  const buildQrSheet = async (artifacts: QrArtifact[]) => {
+    const cards = await Promise.all(
+      artifacts.map(async (artifact) => {
+        const value =
+          artifact.qr_value ||
+          `${window.location.origin}/artifact/${artifact.id}`;
+        const dataUrl = await QRCode.toDataURL(value);
+        return `<article><img src="${dataUrl}" alt="QR code for ${escapeHtml(artifact.name)}"><h2>${escapeHtml(artifact.name)}</h2><p>${escapeHtml(artifact.id)}</p></article>`;
+      }),
+    );
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Artifact QR codes</title><style>
+      body{font-family:Arial,sans-serif;color:#171717;margin:24px}
+      h1{font-size:20px;margin:0 0 20px}
+      main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px}
+      article{break-inside:avoid;text-align:center;border:1px solid #ddd;border-radius:10px;padding:14px}
+      img{width:150px;height:150px;object-fit:contain}
+      h2{font-size:14px;margin:8px 0 4px;overflow-wrap:anywhere}
+      p{font-size:9px;color:#666;margin:0;overflow-wrap:anywhere}
+      @media print{body{margin:10mm}main{grid-template-columns:repeat(3,1fr);gap:10px}article{padding:8px}img{width:125px;height:125px}}
+    </style></head><body><h1>Artifact QR codes (${artifacts.length})</h1><main>${cards.join("")}</main></body></html>`;
+  };
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const getSelectedQrArtifacts = () =>
+    qrArtifacts.filter((artifact) => selectedQrIds.has(artifact.id));
+
+  const handleDownloadQrSheet = async () => {
+    const selected = getSelectedQrArtifacts();
+    if (!selected.length) return;
+    setQrExporting(true);
+    setQrError(null);
+    try {
+      const blob = new Blob([await buildQrSheet(selected)], {
+        type: "text/html;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `artifact-qr-codes-${selected.length}.html`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setQrError(
+        error instanceof Error
+          ? error.message
+          : "Could not create the QR download.",
+      );
+    } finally {
+      setQrExporting(false);
+    }
+  };
+
+  const handlePrintQrSheet = async () => {
+    const selected = getSelectedQrArtifacts();
+    if (!selected.length) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setQrError("Allow pop-ups to print the QR codes.");
+      return;
+    }
+    setQrExporting(true);
+    setQrError(null);
+    try {
+      printWindow.document.write(await buildQrSheet(selected));
+      printWindow.document.close();
+      printWindow.focus();
+      window.setTimeout(() => printWindow.print(), 250);
+    } catch (error) {
+      printWindow.close();
+      setQrError(
+        error instanceof Error
+          ? error.message
+          : "Could not prepare QR codes for printing.",
+      );
+    } finally {
+      setQrExporting(false);
+    }
+  };
 
   // â”€â”€ Modal helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -491,9 +651,13 @@ export default function ArtifactsPage() {
     setTxIds({});
     setForm(emptyForm);
     setImagePreview("");
+    setModelPreview("");
     setActiveLang("en");
     setModalStep(1);
     setFormError(null);
+    setSaveProgress(0);
+    setTranslateProgress(0);
+    setAudioProgress(0);
     setAudioMap({});
     setShowModal(true);
   };
@@ -503,7 +667,11 @@ export default function ArtifactsPage() {
     setModalStep(1);
     setActiveLang("en");
     setImagePreview(a.image_url || "");
+    setModelPreview(a.model_url || "");
     setFormError(null);
+    setSaveProgress(0);
+    setTranslateProgress(0);
+    setAudioProgress(0);
 
     // load translations
     const { data: txData } = await supabase
@@ -531,6 +699,8 @@ export default function ArtifactsPage() {
       category: a.category || CATEGORIES[0],
       image_url: a.image_url || "",
       image_file: null,
+      model_url: a.model_url || "",
+      model_file: null,
       created_at: a.created_at
         ? new Date(a.created_at).toISOString().slice(0, 10)
         : "",
@@ -572,19 +742,39 @@ export default function ArtifactsPage() {
     setImagePreview(URL.createObjectURL(file));
   };
 
+  const handleModelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".glb")) {
+      setFormError("3D models must be uploaded as .glb files.");
+      e.currentTarget.value = "";
+      return;
+    }
+    if (file.size > MAX_ARTIFACT_MODEL_SIZE_BYTES) {
+      setFormError("3D models must be 250 MB or smaller.");
+      e.currentTarget.value = "";
+      return;
+    }
+    setFormError(null);
+    setForm((current) => ({ ...current, model_file: file }));
+    setModelPreview(URL.createObjectURL(file));
+  };
+
   // â”€â”€ Translate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   const handleTranslate = async () => {
     if (!form.name.trim()) {
-      alert("Enter an English name first.");
+      toast.warning("Enter an English name first.");
       return;
     }
     if (!form.desc_en.trim()) {
-      alert("Enter an English description first.");
+      toast.warning("Enter an English description first.");
       return;
     }
     setTranslating(true);
     setTranslateStep("Starting translation...");
+    setTranslateProgress(0);
+    let completed = false;
     try {
       const result = await translateAllLanguages(
         form.name,
@@ -618,12 +808,17 @@ export default function ArtifactsPage() {
         hist_es: result.historical_significance_es || f.hist_es,
         hist_ko: result.historical_significance_ko || f.hist_ko,
       }));
-      alert("Translations completed!");
+      completed = true;
+      toast.success("Translations completed!");
     } catch (e: any) {
-      alert(`Translation error: ${e.message}`);
+      toast.error(`Translation error: ${e.message}`);
     } finally {
       setTranslating(false);
       setTranslateStep("");
+      setTranslateProgress(completed ? 100 : 0);
+      if (completed) {
+        window.setTimeout(() => setTranslateProgress(0), 2000);
+      }
     }
   };
 
@@ -650,19 +845,21 @@ export default function ArtifactsPage() {
   const handleSaveAudio = async (langCode: LangCode) => {
     if (!isValidArtifactId(editingId)) {
       console.error("Invalid artifact ID:", editingId);
-      alert("Invalid artifact ID. Save the artifact and reopen it.");
+      toast.error("Invalid artifact ID. Save the artifact and reopen it.");
       return;
     }
     const text = form[`desc_${langCode}` as keyof AForm] as string;
     if (!text?.trim()) {
-      alert(
+      toast.warning(
         `No ${LANGUAGES.find((l) => l.code === langCode)?.label} description yet.`,
       );
       return;
     }
     setAudioSaving(true);
     setAudioStep(`Generating ${langCode.toUpperCase()} audioâ€¦`);
+    setAudioProgress(0);
     setAudioStatusFor(langCode, "generating", 0);
+    let completed = false;
     try {
       const result = await generateAudioViaAPI(
         editingId,
@@ -674,7 +871,8 @@ export default function ArtifactsPage() {
       if (result.success) {
         setAudioMap((p) => ({ ...p, [langCode]: result.audioUrl }));
         setAudioStatusFor(langCode, "success");
-        alert(
+        completed = true;
+        toast.success(
           `Audio for ${LANGUAGES.find((l) => l.code === langCode)?.label} saved!`,
         );
       } else {
@@ -683,17 +881,21 @@ export default function ArtifactsPage() {
     } catch (e: any) {
       console.error(`Audio generation error for ${langCode}:`, e);
       setAudioStatusFor(langCode, "error");
-      alert(`Audio error: ${e.message}`);
+      toast.error(`Audio error: ${e.message}`);
     } finally {
       setAudioSaving(false);
       setAudioStep("");
+      setAudioProgress(completed ? 100 : 0);
+      if (completed) {
+        window.setTimeout(() => setAudioProgress(0), 2000);
+      }
     }
   };
 
   const handleGenerateAllAudio = async () => {
     if (!isValidArtifactId(editingId)) {
       console.error("Invalid artifact ID:", editingId);
-      alert("Invalid artifact ID. Save the artifact and reopen it.");
+      toast.error("Invalid artifact ID. Save the artifact and reopen it.");
       return;
     }
     const pairs: [LangCode, string][] = [
@@ -707,10 +909,11 @@ export default function ArtifactsPage() {
       ["ko", form.desc_ko],
     ].filter(([, t]) => (t as string).trim()) as [LangCode, string][];
     if (!pairs.length) {
-      alert("No descriptions to generate audio from.");
+      toast.warning("No descriptions to generate audio from.");
       return;
     }
     setGeneratingAll(true);
+    setAudioProgress(0);
     let ok = 0,
       fail = 0;
     for (const [lang, text] of pairs) {
@@ -732,14 +935,16 @@ export default function ArtifactsPage() {
         fail++;
       }
     }
+    setAudioProgress(100);
     setGeneratingAll(false);
     setAudioStep("");
+    window.setTimeout(() => setAudioProgress(0), 2000);
     if (ok > 0) {
-      alert(
-        `âœ… ${ok} audio file(s) generated!${fail ? ` (${fail} failed)` : ""}`,
-      );
+      const message = `${ok} audio file(s) generated!${fail ? ` (${fail} failed)` : ""}`;
+      if (fail > 0) toast.warning(message);
+      else toast.success(message);
       await fetchData(page);
-    } else alert(`âŒ Failed to generate ${fail} audio file(s).`);
+    } else toast.error(`Failed to generate ${fail} audio file(s).`);
   };
 
   // â”€â”€ Save artifact â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -751,12 +956,14 @@ export default function ArtifactsPage() {
     }
     setSaving(true);
     setSaveStep("Saving artifactâ€¦");
+    setSaveProgress(0);
     setFormError(null);
     try {
       const payload = {
         name: form.name,
         category: form.category,
         image_url: form.image_url || null,
+        model_url: form.model_url || null,
         creator: form.creator || null,
         Historical_Significance: form.historical_significance || null,
         created_at: form.created_at
@@ -785,6 +992,7 @@ export default function ArtifactsPage() {
       if (!isValidArtifactId(artifactId)) {
         throw new Error("Artifact save returned an invalid UUID.");
       }
+      setSaveProgress((progress) => Math.max(progress, 15));
 
       if (form.image_file) {
         setSaveStep("Uploading imageâ€¦");
@@ -800,6 +1008,16 @@ export default function ArtifactsPage() {
 
         if (imageUpdateError) throw imageUpdateError;
       }
+      if (form.model_file) {
+        setSaveStep("Uploading 3D model…");
+        const url = await uploadModel(artifactId, form.model_file);
+        const { error: modelUpdateError } = await supabase
+          .from("artifacts")
+          .update({ model_url: url })
+          .eq("id", artifactId);
+        if (modelUpdateError) throw modelUpdateError;
+      }
+      setSaveProgress((progress) => Math.max(progress, 30));
 
       // QR code
       setSaveStep("Generating QR codeâ€¦");
@@ -820,6 +1038,7 @@ export default function ArtifactsPage() {
           .update({ qr_code: qrPub.publicUrl, qr_value: qrValue })
           .eq("id", artifactId);
       }
+      setSaveProgress((progress) => Math.max(progress, 40));
 
       // Upsert translations
       setSaveStep("Saving translationsâ€¦");
@@ -833,6 +1052,14 @@ export default function ArtifactsPage() {
         "es",
         "ko",
       ];
+      const translationCount = langs.filter((lang) => {
+        const name =
+          (form[`name_${lang}` as keyof AForm] as string) ||
+          (lang === "en" ? form.name : "");
+        const desc = form[`desc_${lang}` as keyof AForm] as string;
+        return Boolean(name || desc);
+      }).length;
+      let completedTranslations = 0;
       for (const lang of langs) {
         const name =
           (form[`name_${lang}` as keyof AForm] as string) ||
@@ -853,15 +1080,30 @@ export default function ArtifactsPage() {
             `Failed to save ${lang.toUpperCase()} translation: ${translationError.message}`,
           );
         }
+        completedTranslations += 1;
+        setSaveProgress((progress) =>
+          Math.max(
+            progress,
+            40 +
+              Math.round(
+                (completedTranslations / Math.max(translationCount, 1)) * 25,
+              ),
+          ),
+        );
       }
 
       // Generate audio for new artifacts
+      const audioErrors: string[] = [];
       if (!editingId) {
         // Small delay to ensure translation records are committed to database
         await new Promise((resolve) => setTimeout(resolve, 500));
 
         setSaveStep("Generating audioâ€¦");
-        const audioErrors: string[] = [];
+        setSaveProgress((progress) => Math.max(progress, 65));
+        const audioCount = langs.filter((lang) =>
+          (form[`desc_${lang}` as keyof AForm] as string)?.trim(),
+        ).length;
+        let completedAudio = 0;
         for (const lang of langs) {
           const text = form[`desc_${lang}` as keyof AForm] as string;
           if (text?.trim()) {
@@ -874,11 +1116,7 @@ export default function ArtifactsPage() {
                 selectedVoice,
                 speakingRate,
               );
-              if (result.success) {
-                console.log(
-                  `Audio generated successfully for ${lang}: ${result.audioUrl}`,
-                );
-              } else {
+              if (!result.success) {
                 console.error(`Audio generation failed for ${lang}:`, result);
                 audioErrors.push(
                   `${lang.toUpperCase()}: ${result.error || "Unknown error"}`,
@@ -888,12 +1126,22 @@ export default function ArtifactsPage() {
               console.error(`Audio generation error for ${lang}:`, error);
               audioErrors.push(`${lang.toUpperCase()}: ${error.message}`);
             }
+            completedAudio += 1;
+            setSaveProgress((progress) =>
+              Math.max(
+                progress,
+                70 +
+                  Math.round((completedAudio / Math.max(audioCount, 1)) * 25),
+              ),
+            );
           }
         }
         if (audioErrors.length > 0) {
           console.warn("Some audio generation failed:", audioErrors);
           // Don't fail the save, just log the errors
         }
+      } else {
+        setSaveProgress((progress) => Math.max(progress, 90));
       }
 
       if (!editingId) {
@@ -909,6 +1157,7 @@ export default function ArtifactsPage() {
             },
           });
         } catch (pushError) {
+          toast.warning("Artifact saved, but its push notification failed.");
           console.warn(
             "Artifact created, but push delivery failed:",
             pushError,
@@ -916,11 +1165,21 @@ export default function ArtifactsPage() {
         }
       }
 
+      setSaveProgress(100);
+      setSaveStep("Saved successfully");
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
       setShowModal(false);
       await fetchData(page);
-      alert("âœ… Artifact saved!");
+      toast.success("Artifact saved!", {
+        description:
+          audioErrors.length > 0
+            ? `Audio could not be generated for ${audioErrors.length} language(s).`
+            : undefined,
+      });
     } catch (e: any) {
+      setSaveProgress(0);
       setFormError(e.message);
+      toast.error(`Could not save artifact: ${e.message}`);
     } finally {
       setSaving(false);
       setSaveStep("");
@@ -932,18 +1191,31 @@ export default function ArtifactsPage() {
   const handleDelete = async () => {
     if (!deleteItem) return;
     setDeleting(true);
-    // translations cascade via FK; audio_guides also cascade
-    const { error } = await supabase
-      .from("artifacts")
-      .delete()
-      .eq("id", deleteItem.id);
-    if (error) alert(`Delete failed: ${error.message}`);
-    setDeleteItem(null);
-    const newTotal = total - 1;
-    const safeP = Math.min(page, Math.max(1, Math.ceil(newTotal / PAGE_SIZE)));
-    if (safeP !== page) setPage(safeP);
-    else await fetchData(page);
-    setDeleting(false);
+    try {
+      // translations cascade via FK; audio_guides also cascade
+      const { error } = await supabase
+        .from("artifacts")
+        .delete()
+        .eq("id", deleteItem.id);
+      if (error) throw error;
+
+      setDeleteItem(null);
+      const newTotal = total - 1;
+      const safeP = Math.min(
+        page,
+        Math.max(1, Math.ceil(newTotal / PAGE_SIZE)),
+      );
+      if (safeP !== page) setPage(safeP);
+      else await fetchData(page);
+      toast.success("Artifact deleted.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not delete artifact.";
+      console.error("Artifact deletion failed:", error);
+      toast.error(message);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   // â”€â”€ Audio playback â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -1122,7 +1394,7 @@ export default function ArtifactsPage() {
 
   const audioStatusIcon = (lang: string) => {
     const s = audioStatus[lang];
-    if (s === "generating") return <Spinner className="ml-1" />;
+    if (s === "generating") return null;
     if (s === "success")
       return <Check className="ml-1 h-3 w-3 text-emerald-500" />;
     if (s === "error") return <X className="ml-1 h-3 w-3 text-red-500" />;
@@ -1131,9 +1403,11 @@ export default function ArtifactsPage() {
 
   const activeNameKey = `name_${activeLang}` as keyof AForm;
   const activeDescKey = `desc_${activeLang}` as keyof AForm;
-
-  // â”€â”€ Render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
+  const saveButtonLabel = saving
+    ? `${saveStep} ${saveProgress}%`
+    : editingId
+      ? "Update Artifact"
+      : "Create Artifact";
   return (
     <div>
       <PageHeader
@@ -1141,9 +1415,18 @@ export default function ArtifactsPage() {
         title="Artifacts"
         description="Manage sacred vessels, vestments, books, and devotional objects."
         actions={
-          <Button onClick={openCreate} className="rounded-xl">
-            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Artifact
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => void openQrManager()}
+              className="rounded-xl"
+            >
+              <QrCode className="mr-1.5 h-3.5 w-3.5" /> QR Codes
+            </Button>
+            <Button onClick={openCreate} className="rounded-xl">
+              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Artifact
+            </Button>
+          </>
         }
       />
 
@@ -1151,11 +1434,20 @@ export default function ArtifactsPage() {
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search artifacts"
+            onChange={(e) => {
+              setPage(1);
+              setQuery(e.target.value);
+            }}
+            placeholder="Filter by artifact name"
             className="h-9 w-full rounded-xl border-border bg-muted/40 text-sm sm:w-56"
           />
-          <Select value={category} onValueChange={setCategory}>
+          <Select
+            value={category}
+            onValueChange={(value) => {
+              setPage(1);
+              setCategory(value);
+            }}
+          >
             <SelectTrigger className="h-9 w-full rounded-xl border-border bg-muted/40 text-xs sm:w-56">
               <SelectValue placeholder="Filter category" />
             </SelectTrigger>
@@ -1168,9 +1460,49 @@ export default function ArtifactsPage() {
               ))}
             </SelectContent>
           </Select>
+          <div className="flex items-center gap-2">
+            <Input
+              type="date"
+              aria-label="Added from"
+              title="Added from"
+              value={addedFrom}
+              onChange={(e) => {
+                setPage(1);
+                setAddedFrom(e.target.value);
+              }}
+              className="h-9 w-36 rounded-xl border-border bg-muted/40 text-xs"
+            />
+            <span className="text-xs text-muted-foreground">to</span>
+            <Input
+              type="date"
+              aria-label="Added to"
+              title="Added to"
+              value={addedTo}
+              onChange={(e) => {
+                setPage(1);
+                setAddedTo(e.target.value);
+              }}
+              className="h-9 w-36 rounded-xl border-border bg-muted/40 text-xs"
+            />
+          </div>
+          <Select
+            value={sortOrder}
+            onValueChange={(value) => {
+              setPage(1);
+              setSortOrder(value as "newest" | "oldest");
+            }}
+          >
+            <SelectTrigger className="h-9 w-36 rounded-xl border-border bg-muted/40 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="newest">Newest first</SelectItem>
+              <SelectItem value="oldest">Oldest first</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <span className="text-xs text-muted-foreground">
-          {filtered.length} items
+          {total} {total === 1 ? "artifact" : "artifacts"}
         </span>
       </div>
 
@@ -1191,18 +1523,20 @@ export default function ArtifactsPage() {
           <EmptyState
             icon={<Boxes className="h-5 w-5" />}
             title={
-              query || category !== "all"
+              query || category !== "all" || addedFrom || addedTo
                 ? "No matching artifacts"
                 : "No artifacts yet"
             }
             description={
-              query || category !== "all"
+              query || category !== "all" || addedFrom || addedTo
                 ? "Try adjusting your filters."
                 : "Add your first artifact."
             }
             action={
               !query &&
-              category === "all" && (
+              category === "all" &&
+              !addedFrom &&
+              !addedTo && (
                 <Button
                   onClick={openCreate}
                   variant="outline"
@@ -1365,7 +1699,7 @@ export default function ArtifactsPage() {
         title={editingId ? "Edit Artifact" : "New Artifact"}
         description={
           modalStep === 1
-            ? "Add the artifact's identity, provenance, and image."
+            ? "Add the artifact's identity, provenance, image, and 3D model."
             : modalStep === 2
               ? "Prepare translations and accessible audio narration."
               : "Review the visitor-facing record before publishing."
@@ -1410,16 +1744,7 @@ export default function ArtifactsPage() {
                   disabled={saving}
                   className="rounded-xl"
                 >
-                  {saving ? (
-                    <>
-                      <Spinner className="mr-2" />
-                      {saveStep}
-                    </>
-                  ) : editingId ? (
-                    "Update Artifact"
-                  ) : (
-                    "Create Artifact"
-                  )}
+                  {saveButtonLabel}
                 </Button>
               )}
             </div>
@@ -1427,6 +1752,12 @@ export default function ArtifactsPage() {
         }
       >
         <div className="space-y-4">
+          {saving && (
+            <LoadingProgress
+              label={saveStep || "Saving artifact..."}
+              value={saveProgress}
+            />
+          )}
           <ArtifactFormProgress step={modalStep} />
           <AnimatePresence mode="wait">
             {modalStep === 1 && (
@@ -1473,6 +1804,18 @@ export default function ArtifactsPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Upload 3D Model (.glb)</Label>
+                  <input
+                    type="file"
+                    accept=".glb,model/gltf-binary"
+                    onChange={handleModelChange}
+                    className="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-xs"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Upload a GLB file to add an interactive 3D preview.
+                  </p>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
@@ -1550,6 +1893,15 @@ export default function ArtifactsPage() {
                     className="max-h-40 rounded-xl border border-border object-cover"
                   />
                 )}
+                {(modelPreview || form.model_url) && (
+                  <div className="space-y-2">
+                    <Label className="text-xs">3D Preview</Label>
+                    <ModelViewerPreview
+                      src={modelPreview || form.model_url}
+                      alt={`${form.name || "Artifact"} 3D preview`}
+                    />
+                  </div>
+                )}
               </motion.div>
             )}
 
@@ -1572,10 +1924,7 @@ export default function ArtifactsPage() {
                     className="rounded-xl text-xs"
                   >
                     {translating ? (
-                      <>
-                        <Spinner className="mr-1.5" />
-                        {translateStep || "Translatingâ€¦"}
-                      </>
+                      translateStep || "Translatingâ€¦"
                     ) : (
                       <>
                         <Globe className="mr-1.5 h-3.5 w-3.5" />
@@ -1605,10 +1954,7 @@ export default function ArtifactsPage() {
                       className="rounded-xl text-xs"
                     >
                       {generatingAll || audioSaving ? (
-                        <>
-                          <Spinner className="mr-1.5" />
-                          {audioStep || "Generatingâ€¦"}
-                        </>
+                        audioStep || "Generatingâ€¦"
                       ) : (
                         <>
                           <Volume2 className="mr-1.5 h-3.5 w-3.5" />
@@ -1618,6 +1964,26 @@ export default function ArtifactsPage() {
                     </Button>
                   )}
                 </div>
+                {(translating || translateProgress > 0) && (
+                  <LoadingProgress
+                    label={
+                      translating
+                        ? translateStep || "Translating..."
+                        : "Translation complete"
+                    }
+                    value={translateProgress}
+                  />
+                )}
+                {(audioSaving || generatingAll || audioProgress > 0) && (
+                  <LoadingProgress
+                    label={
+                      generatingAll || audioSaving
+                        ? audioStep || "Generating audio..."
+                        : "Audio generation complete"
+                    }
+                    value={audioProgress}
+                  />
+                )}
 
                 {/* Voice controls */}
                 <AnimatePresence>
@@ -1633,28 +1999,35 @@ export default function ArtifactsPage() {
                         {LANGUAGES.find((l) => l.code === activeLang)?.label}
                       </p>
                       <div className="space-y-3">
-                        <div className="space-y-1.5">
-                          <Label className="text-xs">Voice</Label>
-                          <Select
-                            value={selectedVoice}
-                            onValueChange={setSelectedVoice}
-                          >
-                            <SelectTrigger className="h-9 rounded-xl bg-background text-xs">
-                              <SelectValue placeholder="Select voiceâ€¦" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {availableVoices.map((v) => (
-                                <SelectItem
-                                  key={v.name}
-                                  value={v.name}
-                                  className="text-xs"
-                                >
-                                  {v.description} ({v.gender}) â€” {v.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
+                        {availableVoices.length > 0 ? (
+                          <div className="space-y-1.5">
+                            <Label className="text-xs">Voice</Label>
+                            <Select
+                              value={selectedVoice}
+                              onValueChange={setSelectedVoice}
+                            >
+                              <SelectTrigger className="h-9 rounded-xl bg-background text-xs">
+                                <SelectValue placeholder="Select voiceâ€¦" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {availableVoices.map((v) => (
+                                  <SelectItem
+                                    key={v.name}
+                                    value={v.name}
+                                    className="text-xs"
+                                  >
+                                    {v.description} ({v.gender}) â€” {v.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            Fish Audio S2.1 Pro uses its default voice for this
+                            language.
+                          </p>
+                        )}
                         <div className="space-y-1.5">
                           <Label className="text-xs">
                             Speaking Speed: {speakingRate.toFixed(1)}Ã—
@@ -1753,10 +2126,7 @@ export default function ArtifactsPage() {
                     >
                       {audioSaving &&
                       audioStep.includes(activeLang.toUpperCase()) ? (
-                        <>
-                          <Spinner className="mr-1.5" />
-                          {audioStep}
-                        </>
+                        audioStep
                       ) : (
                         <>
                           <UploadCloud className="mr-1.5 h-3.5 w-3.5" />
@@ -1869,6 +2239,122 @@ export default function ArtifactsPage() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
               {formError}
             </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={qrManagerOpen}
+        onOpenChange={setQrManagerOpen}
+        title="Artifact QR codes"
+        description="Select one, several, or all artifacts to download as a QR sheet or print."
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => void handleDownloadQrSheet()}
+              disabled={qrLoading || qrExporting || selectedQrIds.size === 0}
+              className="rounded-xl"
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              Download HTML
+            </Button>
+            <Button
+              onClick={() => void handlePrintQrSheet()}
+              disabled={qrLoading || qrExporting || selectedQrIds.size === 0}
+              className="rounded-xl"
+            >
+              <Printer className="mr-1.5 h-3.5 w-3.5" />
+              Print
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">
+              {selectedQrIds.size} of {qrArtifacts.length} selected
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={qrLoading || qrArtifacts.length === 0}
+                onClick={() =>
+                  setSelectedQrIds(
+                    new Set(qrArtifacts.map((artifact) => artifact.id)),
+                  )
+                }
+                className="h-8 rounded-lg text-xs"
+              >
+                Select all
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={selectedQrIds.size === 0}
+                onClick={() => setSelectedQrIds(new Set())}
+                className="h-8 rounded-lg text-xs"
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+
+          {qrError && (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground">
+              {qrError}
+            </div>
+          )}
+
+          <div className="max-h-[55vh] divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            {qrLoading ? (
+              <div className="p-5 text-center text-sm text-muted-foreground">
+                Loading artifacts…
+              </div>
+            ) : qrArtifacts.length === 0 ? (
+              <div className="p-5 text-center text-sm text-muted-foreground">
+                No artifacts available.
+              </div>
+            ) : (
+              qrArtifacts.map((artifact) => (
+                <label
+                  key={artifact.id}
+                  className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/40"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedQrIds.has(artifact.id)}
+                    onChange={(event) =>
+                      setSelectedQrIds((current) => {
+                        const next = new Set(current);
+                        if (event.target.checked) next.add(artifact.id);
+                        else next.delete(artifact.id);
+                        return next;
+                      })
+                    }
+                    className="h-4 w-4 accent-foreground"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {artifact.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {artifact.created_at
+                      ? new Date(artifact.created_at).toLocaleDateString()
+                      : "Date unavailable"}
+                  </span>
+                </label>
+              ))
+            )}
+          </div>
+          {qrExporting && (
+            <p className="text-xs text-muted-foreground">
+              Preparing {selectedQrIds.size} QR code
+              {selectedQrIds.size === 1 ? "" : "s"}…
+            </p>
           )}
         </div>
       </Modal>

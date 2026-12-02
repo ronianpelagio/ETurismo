@@ -1,7 +1,12 @@
 import { supabase } from "./supabase";
-import type { ArtifactLanguageCode } from "../features/artifacts/config";
+import {
+  FISH_AUDIO_LANGUAGES,
+  type ArtifactLanguageCode,
+} from "../features/artifacts/config";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+export const MAX_ARTIFACT_MODEL_SIZE_BYTES = 250_000_000;
 
 export function dataUrlToBlob(dataUrl: string): Blob {
   const [header, base64] = dataUrl.split(",");
@@ -28,16 +33,56 @@ export async function uploadArtifactImage(
     .publicUrl;
 }
 
+export async function uploadArtifactModel(
+  artifactId: string,
+  file: File,
+): Promise<string> {
+  if (!file.name.toLowerCase().endsWith(".glb")) {
+    throw new Error("3D models must be uploaded as .glb files.");
+  }
+  if (file.size > MAX_ARTIFACT_MODEL_SIZE_BYTES) {
+    throw new Error("3D models must be 250 MB or smaller.");
+  }
+
+  const { data, error } = await supabase.functions.invoke(
+    "create-artifact-model-upload",
+    { body: { artifactId, fileSize: file.size } },
+  );
+  if (error) {
+    let message = error.message;
+    if (error.context instanceof Response) {
+      try {
+        const payload = await error.context.json();
+        message = payload.error || payload.message || message;
+      } catch {
+        // Keep the original function error.
+      }
+    }
+    throw new Error(`Could not prepare the 3D model upload: ${message}`);
+  }
+  if (
+    typeof data?.uploadUrl !== "string" ||
+    typeof data?.publicUrl !== "string"
+  ) {
+    throw new Error("The R2 upload signer returned an invalid response.");
+  }
+
+  const response = await fetch(data.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "model/gltf-binary" },
+    body: file,
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(
+      `3D model upload failed (${response.status}): ${detail || response.statusText}`,
+    );
+  }
+
+  return data.publicUrl;
+}
+
 // ─── TTS routing ──────────────────────────────────────────────────────────────
-
-// Languages with Azure neural voices served by the Supabase Edge Function.
-const AZURE_SUPPORTED = new Set(["en", "fil", "ja", "es", "ko"]);
-
-// Local Philippine-dialect languages route to the gSpeak backend server.
-// ceb / ilo / hil have no dedicated Azure voices; the backend maps them to
-// the Filipino (tl) Google TTS voice.
-const BACKEND_URL =
-  import.meta.env.VITE_AUDIO_API_URL || "http://localhost:5000";
 
 // ─── generateArtifactAudio ────────────────────────────────────────────────────
 
@@ -61,26 +106,37 @@ export async function generateArtifactAudio(
     throw new Error("Narration text cannot be empty.");
   }
 
-  // ── Philippine dialect languages → local gSpeak backend ──────────────────
-  if (!AZURE_SUPPORTED.has(language)) {
-    console.log(`[gSpeak TTS] Language ${language} – routing to local backend`);
-    const res = await fetch(`${BACKEND_URL}/generate-audio`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        artifactId,
-        text,
-        lang: language,
-        voiceName: voiceName || undefined,
-        speakingRate: speakingRate ?? 1,
-      }),
-    });
+  if (FISH_AUDIO_LANGUAGES.some((code) => code === language)) {
+    const { data, error } = await supabase.functions.invoke(
+      "generate-fish-artifact-audio",
+      {
+        body: {
+          artifactId,
+          text,
+          language,
+          speakingRate: speakingRate ?? 1,
+        },
+      },
+    );
 
-    const data = await res.json();
+    if (error) {
+      let message = error.message;
 
-    if (!res.ok || !data.success) {
+      if (error.context instanceof Response) {
+        try {
+          const payload = await error.context.json();
+          message = payload.error || payload.message || message;
+        } catch {
+          // Preserve original error.
+        }
+      }
+
+      throw new Error(`Fish Audio generation failed: ${message}`);
+    }
+
+    if (!data?.success || !data?.audioUrl) {
       throw new Error(
-        `Audio generation failed for ${language}: ${data.error || res.statusText}`,
+        data?.error || "Fish Audio did not return a saved audio URL.",
       );
     }
 
@@ -88,9 +144,6 @@ export async function generateArtifactAudio(
   }
 
   // ── Azure TTS via Supabase Edge Function (en / fil / ja / es / ko) ────────
-  console.log("[AZURE TTS] Artifact ID:", artifactId);
-  console.log("[AZURE TTS] Language:", language);
-
   const { data, error } = await supabase.functions.invoke(
     "generate-artifact-audio",
     {

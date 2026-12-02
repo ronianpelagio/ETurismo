@@ -37,6 +37,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { toDateTimeLocalValue, toIsoDateTime } from "../utils/dateTime";
+import { toast } from "sonner";
 
 // ─── types ───────────────────────────────────────────────────────────────────
 
@@ -77,9 +78,6 @@ async function uploadToStorage(file: File): Promise<string> {
   const fileName = `${Date.now()}.${ext}`;
   const filePath = `announcements/${fileName}`;
 
-  console.log("Uploading to bucket:", STORAGE_BUCKET);
-  console.log("File path:", filePath);
-
   const { error: uploadError } = await supabase.storage
     .from(STORAGE_BUCKET)
     .upload(filePath, file, {
@@ -96,8 +94,6 @@ async function uploadToStorage(file: File): Promise<string> {
   const {
     data: { publicUrl },
   } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
-
-  console.log("Generated public URL:", publicUrl);
 
   return publicUrl;
 }
@@ -144,7 +140,6 @@ function AnnouncementImage({
           setIsLoading(false);
         }}
         onLoad={() => {
-          console.log("Image loaded successfully:", url);
           setIsLoading(false);
         }}
       />
@@ -172,6 +167,7 @@ function ImageSourcePicker({
     if (!file) return;
 
     if (!isValidImageType(file)) {
+      toast.error(`Unsupported file type: ${file.type || "unknown"}.`);
       setUploadErr(
         `Unsupported file type: ${file.type}. Supported types: JPEG, PNG, WEBP, GIF, BMP, SVG`,
       );
@@ -179,6 +175,9 @@ function ImageSourcePicker({
     }
 
     if (file.size > MAX_FILE_SIZE) {
+      toast.error(
+        `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB.`,
+      );
       setUploadErr(
         `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB`,
       );
@@ -192,9 +191,11 @@ function ImageSourcePicker({
     try {
       const url = await uploadToStorage(file);
       setForm((f) => ({ ...f, image_url: url }));
+      toast.success("Announcement image uploaded.");
     } catch (err: any) {
       console.error("Upload error:", err);
       setUploadErr(err.message ?? "Upload failed. Please try again.");
+      toast.error(err.message ?? "Upload failed. Please try again.");
     } finally {
       setUploading(false);
       if (fileRef.current) {
@@ -559,6 +560,9 @@ export default function AnnouncementsPage() {
             },
           });
         } catch (pushError) {
+          toast.warning(
+            "Announcement created, but its push notification failed.",
+          );
           console.warn(
             "Announcement created, but push delivery failed:",
             pushError,
@@ -569,9 +573,13 @@ export default function AnnouncementsPage() {
       setShowModal(false);
       setCurrentPage(1);
       await load();
+      toast.success(
+        editItem ? "Announcement updated." : "Announcement published.",
+      );
     } catch (err: any) {
       console.error("Submit error:", err);
       setError(err.message);
+      toast.error(err.message || "Could not save announcement.");
     } finally {
       setSaving(false);
     }
@@ -588,9 +596,11 @@ export default function AnnouncementsPage() {
       if (error) throw error;
       setDeleteItem(null);
       await load();
+      toast.success("Announcement deleted.");
     } catch (err: any) {
       console.error("Delete error:", err);
       setError(err.message);
+      toast.error(err.message || "Could not delete announcement.");
     } finally {
       setSaving(false);
     }

@@ -105,8 +105,8 @@ export type TourFeedback = {
   overallRating: number;        // 1–5 stars for the completed tour
   visitType: VisitType;
   heardFrom: string[];          // multi-select: 'social_media','friend','flyer','hotel','other'
-  highlights: string;           // free-text: favourite part of the tour
-  suggestions: string;          // free-text: what could be improved
+  comment: string;              // single visitor comment analyzed by the Sentiment API
+  sentiment?: 'positive' | 'neutral' | 'negative';
   wouldRecommend: boolean;
   submittedAt: number;          // Unix ms
 };

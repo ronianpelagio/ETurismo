@@ -26,6 +26,7 @@ import { supabase } from '../../services/supabase';
 
 const TOUR_FEEDBACK_UNLOCK_COUNT = 3;
 const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
+const SENTIMENT_API_URL = 'https://senlysis-production.up.railway.app/analyze';
 
 // ─── Theme helpers ────────────────────────────────────────────────────────────
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
@@ -210,8 +211,7 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
   const [rating, setRating] = useState(0);
   const [visitType, setVisitType] = useState<VisitType | null>(null);
   const [heardFrom, setHeardFrom] = useState<string[]>([]);
-  const [highlights, setHighlights] = useState('');
-  const [suggestions, setSuggestions] = useState('');
+  const [comment, setComment] = useState('');
   const [wouldRecommend, setWouldRecommend] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -227,8 +227,7 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
       setRating(0);
       setVisitType(null);
       setHeardFrom([]);
-      setHighlights('');
-      setSuggestions('');
+      setComment('');
       setWouldRecommend(null);
       setError(null);
 
@@ -282,14 +281,44 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
         }
       }
 
+      let sentiment: TourFeedback['sentiment'];
+
+      if (comment.trim()) {
+        try {
+          const sentimentResponse = await fetch(SENTIMENT_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: uuidv4(),
+              text: comment.trim(),
+            }),
+          });
+
+          if (sentimentResponse.ok) {
+            const result = await sentimentResponse.json();
+            if (
+              result.sentiment === 'positive' ||
+              result.sentiment === 'neutral' ||
+              result.sentiment === 'negative'
+            ) {
+              sentiment = result.sentiment;
+            }
+          } else {
+            console.warn('Sentiment API error:', sentimentResponse.status);
+          }
+        } catch (sentimentError: any) {
+          console.warn('Sentiment API unavailable:', sentimentError?.message);
+        }
+      }
+
       const feedback: TourFeedback = {
         id:              uuidv4(),
         userId:          userId,
         overallRating:   rating,
         visitType:       visitType!,
         heardFrom,
-        highlights:      highlights.trim(),
-        suggestions:     suggestions.trim(),
+        comment:         comment.trim(),
+        sentiment,
         wouldRecommend:  wouldRecommend!,
         submittedAt:     Date.now(),
       };
@@ -324,8 +353,9 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
           overall_rating: feedback.overallRating,
           visit_type: feedback.visitType,
           heard_from: feedback.heardFrom,
-          highlights: feedback.highlights || null,
-          suggestions: feedback.suggestions || null,
+          highlights: feedback.comment || null,
+          suggestions: null,
+          sentiment: feedback.sentiment || null,
           would_recommend: feedback.wouldRecommend,
           total_artifacts: totalArtifacts,
           submitted_at: new Date(feedback.submittedAt).toISOString(),
@@ -481,38 +511,21 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
                   </View>
                 </View>
 
-                {/* ── Positive Comments ── */}
+                {/* ── Your Comments ── */}
                 <View style={styles(C).section}>
-                  <SectionHeader icon="thumbs-up-outline" label="POSITIVE COMMENTS" C={C} />
+                  <SectionHeader icon="chatbubble-ellipses-outline" label="YOUR COMMENTS" C={C} />
                   <TextInput
                     style={styles(C).textArea}
-                    value={highlights}
-                    onChangeText={setHighlights}
-                    placeholder="What did you enjoy most? Share your favourite artifact or moment…"
+                    value={comment}
+                    onChangeText={setComment}
+                    placeholder="Share what you enjoyed or what could be improved…"
                     placeholderTextColor={C.inkLight}
                     multiline
                     numberOfLines={3}
                     maxLength={500}
                     textAlignVertical="top"
                   />
-                  <Text style={styles(C).charCount}>{highlights.length}/500</Text>
-                </View>
-
-                {/* ── Negative Comments ── */}
-                <View style={styles(C).section}>
-                  <SectionHeader icon="thumbs-down-outline" label="NEGATIVE COMMENTS / AREAS TO IMPROVE" C={C} />
-                  <TextInput
-                    style={styles(C).textArea}
-                    value={suggestions}
-                    onChangeText={setSuggestions}
-                    placeholder="What could we do better? Any concerns or suggestions…"
-                    placeholderTextColor={C.inkLight}
-                    multiline
-                    numberOfLines={3}
-                    maxLength={500}
-                    textAlignVertical="top"
-                  />
-                  <Text style={styles(C).charCount}>{suggestions.length}/500</Text>
+                  <Text style={styles(C).charCount}>{comment.length}/500</Text>
                 </View>
 
                 {/* ── Would Recommend ── */}

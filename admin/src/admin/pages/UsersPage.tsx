@@ -36,6 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "sonner";
 
 const STATUSES = ["active", "inactive"] as const;
 const GENDERS = ["Male", "Female", "Other"] as const;
@@ -244,10 +245,12 @@ export default function UsersPage() {
       setForm(emptyForm);
 
       await load();
+      toast.success(editItem ? "User updated." : "User created.");
     } catch (err: any) {
       console.error("User operation failed:", err);
 
       setError(err?.message || "An unexpected error occurred.");
+      toast.error(err?.message || "An unexpected error occurred.");
     } finally {
       setSaving(false);
     }
@@ -268,10 +271,12 @@ export default function UsersPage() {
       setDeleteItem(null);
 
       await load();
+      toast.success("User deleted.");
     } catch (err: any) {
       console.error("Delete user failed:", err);
 
       setError(err?.message || "Failed to delete user.");
+      toast.error(err?.message || "Failed to delete user.");
     } finally {
       setSaving(false);
     }
@@ -291,10 +296,14 @@ export default function UsersPage() {
       });
 
       await load();
+      toast.success(
+        `User ${newStatus === "active" ? "activated" : "deactivated"}.`,
+      );
     } catch (err: any) {
       console.error("Status update failed:", err);
 
       setError(err?.message || "Failed to update user status.");
+      toast.error(err?.message || "Failed to update user status.");
     } finally {
       setSaving(false);
     }

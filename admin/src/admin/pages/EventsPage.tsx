@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { toDateTimeLocalValue, toIsoDateTime } from "../utils/dateTime";
+import { toast } from "sonner";
 
 // ─── types ───────────────────────────────────────────────────────────────────
 
@@ -79,12 +80,7 @@ async function uploadToStorage(file: File): Promise<string> {
   const fileName = `${Date.now()}.${ext}`;
   const filePath = `events/${fileName}`;
 
-  console.log("Uploading to bucket:", STORAGE_BUCKET);
-  console.log("File path:", filePath);
-  console.log("File type:", file.type);
-  console.log("File size:", file.size);
-
-  const { error: uploadError, data } = await supabase.storage
+  const { error: uploadError } = await supabase.storage
     .from(STORAGE_BUCKET)
     .upload(filePath, file, {
       upsert: true,
@@ -97,14 +93,10 @@ async function uploadToStorage(file: File): Promise<string> {
     throw new Error(`Upload failed: ${uploadError.message}`);
   }
 
-  console.log("Upload successful, data:", data);
-
   // Get the public URL
   const {
     data: { publicUrl },
   } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
-
-  console.log("Generated public URL:", publicUrl);
 
   return publicUrl;
 }
@@ -145,7 +137,6 @@ function EventImage({ url, className }: { url: string; className?: string }) {
           setIsLoading(false);
         }}
         onLoad={() => {
-          console.log("Image loaded successfully:", url);
           setIsLoading(false);
         }}
       />
@@ -172,10 +163,9 @@ function ImageSourcePicker({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    console.log("Selected file:", file.name, file.type, file.size);
-
     // Validate file type
     if (!isValidImageType(file)) {
+      toast.error(`Unsupported file type: ${file.type || "unknown"}.`);
       setUploadErr(
         `Unsupported file type: ${file.type}. Supported types: JPEG, PNG, WEBP, GIF, BMP, SVG`,
       );
@@ -184,6 +174,9 @@ function ImageSourcePicker({
 
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
+      toast.error(
+        `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB.`,
+      );
       setUploadErr(
         `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB`,
       );
@@ -196,11 +189,12 @@ function ImageSourcePicker({
 
     try {
       const url = await uploadToStorage(file);
-      console.log("Upload complete, setting form URL to:", url);
       setForm((f) => ({ ...f, image_url: url }));
+      toast.success("Event image uploaded.");
     } catch (err: any) {
       console.error("Upload error:", err);
       setUploadErr(err.message ?? "Upload failed. Please try again.");
+      toast.error(err.message ?? "Upload failed. Please try again.");
     } finally {
       setUploading(false);
       // Reset file input
@@ -330,7 +324,6 @@ function ImageSourcePicker({
                   }
                 }}
                 onLoad={() => {
-                  console.log("Preview loaded successfully");
                   setPreviewError(false);
                   setUploadErr(null);
                 }}
@@ -492,7 +485,6 @@ export default function EventsPage() {
         .range(from, from + itemsPerPage - 1);
 
       if (e) throw e;
-      console.log("Loaded events:", data);
       setEvents((data || []) as EventItem[]);
     } catch (err: any) {
       console.error("Load error:", err);
@@ -545,8 +537,6 @@ export default function EventsPage() {
         image_url: form.image_url || null,
       };
 
-      console.log("Saving payload:", payload);
-
       if (editItem) {
         const { error: e } = await supabase
           .from("events")
@@ -573,6 +563,7 @@ export default function EventsPage() {
             },
           });
         } catch (pushError) {
+          toast.warning("Event created, but its push notification failed.");
           console.warn("Event created, but push delivery failed:", pushError);
         }
       }
@@ -580,9 +571,11 @@ export default function EventsPage() {
       setShowModal(false);
       setCurrentPage(1);
       await load();
+      toast.success(editItem ? "Event updated." : "Event created.");
     } catch (err: any) {
       console.error("Submit error:", err);
       setError(err.message);
+      toast.error(err.message || "Could not save event.");
     } finally {
       setSaving(false);
     }
@@ -599,9 +592,11 @@ export default function EventsPage() {
       if (error) throw error;
       setDeleteItem(null);
       await load();
+      toast.success("Event deleted.");
     } catch (err: any) {
       console.error("Delete error:", err);
       setError(err.message);
+      toast.error(err.message || "Could not delete event.");
     } finally {
       setSaving(false);
     }

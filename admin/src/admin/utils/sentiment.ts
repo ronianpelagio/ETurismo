@@ -186,6 +186,16 @@ const NEGATIVE_WORDS: Record<string, number> = {
 // Negation words that flip the sign of the next scored word
 const NEGATORS = new Set([
   "not",
+  "dont",
+  "doesnt",
+  "didnt",
+  "cant",
+  "cannot",
+  "wont",
+  "isnt",
+  "arent",
+  "werent",
+  "idont",
   "no",
   "never",
   "neither",
@@ -214,9 +224,15 @@ export function analyzeSentiment(text: string): SentimentResult {
     return { sentiment: "neutral", score: 0, positiveHits: 0, negativeHits: 0 };
   }
 
-  // Lowercase, remove punctuation except hyphens
-  const cleaned = text
+  const normalized = text
     .toLowerCase()
+    .replace(/\b(don't|doesn't|didn't|can't|cannot|won't|isn't|aren't|weren't)\b/g, (contraction) =>
+      contraction.replace(/'/g, ""),
+    )
+    .replace(/(\b)idon['’]?t\b/g, "$1idont");
+
+  // Lowercase, remove punctuation except hyphens
+  const cleaned = normalized
     .replace(/[^a-z0-9\u00C0-\u024F\u1E00-\u1EFF\- ]/g, " ");
 
   const tokens = cleaned.split(/\s+/).filter(Boolean);

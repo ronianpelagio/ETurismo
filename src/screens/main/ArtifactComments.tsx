@@ -17,6 +17,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '../../services/supabase';
+import { findBannedWord } from '../../utils/bannedWords';
+// findBannedWord is now synchronous — no async file I/O needed
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -65,7 +67,7 @@ function timeAgo(iso: string): string {
 
   if (m < 1) return 'Just now';
   if (m < 60) return `${m}m`;
-  
+
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h`;
 
@@ -79,14 +81,7 @@ function timeAgo(iso: string): string {
 }
 
 function avatarBg(uid: string) {
-  const colors = [
-    '#F2E6D0',
-    '#D4E8D4',
-    '#D0E4F0',
-    '#E8D4E8',
-    '#E8E0D0',
-    '#D0D8E8',
-  ];
+  const colors = ['#F2E6D0', '#D4E8D4', '#D0E4F0', '#E8D4E8', '#E8E0D0', '#D0D8E8'];
 
   let h = 0;
 
@@ -98,14 +93,7 @@ function avatarBg(uid: string) {
 }
 
 function avatarFg(uid: string) {
-  const colors = [
-    '#7A5C10',
-    '#285A34',
-    '#145070',
-    '#6A1450',
-    '#504C10',
-    '#10245A',
-  ];
+  const colors = ['#7A5C10', '#285A34', '#145070', '#6A1450', '#504C10', '#10245A'];
 
   let h = 0;
 
@@ -133,8 +121,7 @@ function Avi({
   size?: number;
 }) {
   const initials =
-    ((user.first_name?.[0] ?? '') + (user.last_name?.[0] ?? ''))
-      .toUpperCase() || '?';
+    ((user.first_name?.[0] ?? '') + (user.last_name?.[0] ?? '')).toUpperCase() || '?';
 
   if (user.profile_picture) {
     return (
@@ -202,18 +189,23 @@ function UserProfileModal({
   const [explorationCount, setExplorationCount] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const slideAnim = useRef(new Animated.Value(300)).current;
-  const fadeAnim  = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   // Animate in/out
   useEffect(() => {
     if (visible) {
       Animated.parallel([
-        Animated.timing(fadeAnim,  { toValue: 1, duration: 220, useNativeDriver: true }),
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, tension: 70, friction: 12 }),
+        Animated.timing(fadeAnim, { toValue: 1, duration: 220, useNativeDriver: true }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 70,
+          friction: 12,
+        }),
       ]).start();
     } else {
       Animated.parallel([
-        Animated.timing(fadeAnim,  { toValue: 0, duration: 180, useNativeDriver: true }),
+        Animated.timing(fadeAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
         Animated.timing(slideAnim, { toValue: 300, duration: 200, useNativeDriver: true }),
       ]).start();
     }
@@ -232,7 +224,9 @@ function UserProfileModal({
         const [{ data: profileData }, { count }] = await Promise.all([
           supabase
             .from('users')
-            .select('id, first_name, last_name, profile_picture, country, province, city, barangay, Address')
+            .select(
+              'id, first_name, last_name, profile_picture, country, province, city, barangay, Address'
+            )
             .eq('id', userId)
             .maybeSingle(),
           supabase
@@ -253,16 +247,14 @@ function UserProfileModal({
 
   if (!visible && !profile) return null;
 
-  const fullName = profile
-    ? `${profile.first_name} ${profile.last_name}`.trim() || 'Visitor'
-    : '';
+  const fullName = profile ? `${profile.first_name} ${profile.last_name}`.trim() || 'Visitor' : '';
 
   // Build a readable location string (no email, no address details)
   const locationParts: string[] = [];
-  if (profile?.barangay)  locationParts.push(profile.barangay);
-  if (profile?.city)      locationParts.push(profile.city);
-  if (profile?.province)  locationParts.push(profile.province);
-  if (profile?.country)   locationParts.push(profile.country);
+  if (profile?.barangay) locationParts.push(profile.barangay);
+  if (profile?.city) locationParts.push(profile.city);
+  if (profile?.province) locationParts.push(profile.province);
+  if (profile?.country) locationParts.push(profile.country);
   const locationText = locationParts.join(', ') || null;
 
   return (
@@ -303,7 +295,9 @@ function UserProfileModal({
                 ) : (
                   <View style={[SP.avatarFallback, { backgroundColor: avatarBg(profile.id) }]}>
                     <Text style={[SP.avatarInitials, { color: avatarFg(profile.id) }]}>
-                      {((profile.first_name?.[0] ?? '') + (profile.last_name?.[0] ?? '')).toUpperCase() || 'V'}
+                      {(
+                        (profile.first_name?.[0] ?? '') + (profile.last_name?.[0] ?? '')
+                      ).toUpperCase() || 'V'}
                     </Text>
                   </View>
                 )}
@@ -379,9 +373,7 @@ function CommentRow({
 
   const isOwn = currentUserId === comment.user_id;
 
-  const fullName =
-    `${comment.user.first_name} ${comment.user.last_name}`.trim() ||
-    'Visitor';
+  const fullName = `${comment.user.first_name} ${comment.user.last_name}`.trim() || 'Visitor';
 
   const gold = C.gold ?? '#B99345';
   const ink = C.ink ?? '#191611';
@@ -389,9 +381,7 @@ function CommentRow({
   const inkDim = C.inkDim ?? '#A9A197';
   const border = C.border ?? '#E8E0D5';
 
-  const bubbleColor = isOwn
-    ? (C.goldSoft ?? '#F7EEDC')
-    : (C.raised ?? '#F8F7F4');
+  const bubbleColor = isOwn ? (C.goldSoft ?? '#F7EEDC') : (C.raised ?? '#F8F7F4');
 
   const animateLike = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -422,10 +412,7 @@ function CommentRow({
           accessibilityRole="button"
           accessibilityLabel={`View ${fullName}'s profile`}
         >
-          <Avi
-            user={comment.user}
-            size={isReply ? 32 : 38}
-          />
+          <Avi user={comment.user} size={isReply ? 32 : 38} />
         </TouchableOpacity>
 
         {isReply && (
@@ -453,10 +440,7 @@ function CommentRow({
           {/* Name + time */}
           <View style={S.commentHeader}>
             <View style={S.nameContainer}>
-              <TouchableOpacity
-                onPress={() => onPressUser(comment.user_id)}
-                activeOpacity={0.7}
-              >
+              <TouchableOpacity onPress={() => onPressUser(comment.user_id)} activeOpacity={0.7}>
                 <Text
                   numberOfLines={1}
                   style={[
@@ -539,17 +523,9 @@ function CommentRow({
               }}
             >
               <Ionicons
-                name={
-                  comment.liked_by_me
-                    ? 'heart'
-                    : 'heart-outline'
-                }
+                name={comment.liked_by_me ? 'heart' : 'heart-outline'}
                 size={14}
-                color={
-                  comment.liked_by_me
-                    ? '#DF5757'
-                    : inkDim
-                }
+                color={comment.liked_by_me ? '#DF5757' : inkDim}
               />
             </Animated.View>
 
@@ -557,16 +533,12 @@ function CommentRow({
               style={[
                 S.actionText,
                 {
-                  color: comment.liked_by_me
-                    ? '#DF5757'
-                    : inkDim,
+                  color: comment.liked_by_me ? '#DF5757' : inkDim,
                   fontSize: 10.5 * fontScale,
                 },
               ]}
             >
-              {comment.likes > 0
-                ? comment.likes
-                : 'Like'}
+              {comment.likes > 0 ? comment.likes : 'Like'}
             </Text>
           </TouchableOpacity>
 
@@ -579,11 +551,7 @@ function CommentRow({
               activeOpacity={0.65}
               style={S.action}
             >
-              <Ionicons
-                name="chatbubble-outline"
-                size={13}
-                color={inkDim}
-              />
+              <Ionicons name="chatbubble-outline" size={13} color={inkDim} />
 
               <Text
                 style={[
@@ -605,11 +573,7 @@ function CommentRow({
               activeOpacity={0.65}
               style={S.action}
             >
-              <Ionicons
-                name="trash-outline"
-                size={13}
-                color={inkDim}
-              />
+              <Ionicons name="trash-outline" size={13} color={inkDim} />
             </TouchableOpacity>
           )}
         </View>
@@ -626,11 +590,7 @@ function CommentRow({
               ]}
             />
 
-            <Ionicons
-              name="return-down-forward-outline"
-              size={11}
-              color={gold}
-            />
+            <Ionicons name="return-down-forward-outline" size={11} color={gold} />
 
             <Text
               style={[
@@ -641,10 +601,7 @@ function CommentRow({
                 },
               ]}
             >
-              {comment.replies.length}{' '}
-              {comment.replies.length === 1
-                ? 'reply'
-                : 'replies'}
+              {comment.replies.length} {comment.replies.length === 1 ? 'reply' : 'replies'}
             </Text>
           </View>
         )}
@@ -664,30 +621,24 @@ export default function ArtifactComments({
   C,
   fontScale,
 }: Props) {
-  const [comments, setComments] =
-    useState<ArtifactComment[]>([]);
+  const [comments, setComments] = useState<ArtifactComment[]>([]);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
-  const [posting, setPosting] =
-    useState(false);
+  const [posting, setPosting] = useState(false);
 
-  const [text, setText] =
-    useState('');
+  const [text, setText] = useState('');
 
-  const [replyTo, setReplyTo] =
-    useState<ArtifactComment | null>(null);
+  const [replyTo, setReplyTo] = useState<ArtifactComment | null>(null);
+
+  const [hasBannedWord, setHasBannedWord] = useState(false);
 
   // Profile modal state
-  const [profileUserId, setProfileUserId] =
-    useState<string | null>(null);
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
-  const inputRef =
-    useRef<any>(null);
+  const inputRef = useRef<any>(null);
 
-  const scrollRef =
-    useRef<any>(null);
+  const scrollRef = useRef<any>(null);
 
   // Ref attached to the composer View so we can scroll it into view
   const composerRef = useRef<any>(null);
@@ -702,7 +653,7 @@ export default function ArtifactComments({
       () => {
         // fallback — scroll to end
         scrollRef.current?.scrollToEnd({ animated: true });
-      },
+      }
     );
   }, []);
 
@@ -730,9 +681,7 @@ export default function ArtifactComments({
     try {
       const { data: rows, error } = await supabase
         .from('artifact_comments')
-        .select(
-          'id, artifact_id, user_id, parent_id, content, likes, created_at'
-        )
+        .select('id, artifact_id, user_id, parent_id, content, likes, created_at')
         .eq('artifact_id', artifactId)
         .order('created_at', {
           ascending: true,
@@ -745,24 +694,15 @@ export default function ArtifactComments({
         return;
       }
 
-      const uids = [
-        ...new Set(
-          rows.map((r: any) => r.user_id)
-        ),
-      ];
+      const uids = [...new Set(rows.map((r: any) => r.user_id))];
 
       const { data: users } = await supabase
         .from('users')
-        .select(
-          'id, first_name, last_name, profile_picture'
-        )
+        .select('id, first_name, last_name, profile_picture')
         .in('id', uids);
 
       const uMap = new Map<string, CommentUser>(
-        (users ?? []).map((u: any) => [
-          u.id,
-          u as CommentUser,
-        ])
+        (users ?? []).map((u: any) => [u.id, u as CommentUser])
       );
 
       let likedSet = new Set<string>();
@@ -777,15 +717,11 @@ export default function ArtifactComments({
             rows.map((r: any) => r.id)
           );
 
-        likedSet = new Set(
-          (likes ?? []).map(
-            (r: any) => r.comment_id
-          )
-        );
+        likedSet = new Set((likes ?? []).map((r: any) => r.comment_id));
       }
 
       const fallback = (userId: string): CommentUser => ({
-        id: userId,           // use the real user_id so avatar gets a deterministic colour
+        id: userId, // use the real user_id so avatar gets a deterministic colour
         first_name: 'Visitor',
         last_name: '',
         profile_picture: null,
@@ -796,27 +732,18 @@ export default function ArtifactComments({
         .map((r: any) => ({
           ...r,
 
-          user:
-            uMap.get(r.user_id) ??
-            fallback(r.user_id),
+          user: uMap.get(r.user_id) ?? fallback(r.user_id),
 
-          liked_by_me:
-            likedSet.has(r.id),
+          liked_by_me: likedSet.has(r.id),
 
           replies: rows
-            .filter(
-              (reply: any) =>
-                reply.parent_id === r.id
-            )
+            .filter((reply: any) => reply.parent_id === r.id)
             .map((reply: any) => ({
               ...reply,
 
-              user:
-                uMap.get(reply.user_id) ??
-                fallback(reply.user_id),
+              user: uMap.get(reply.user_id) ?? fallback(reply.user_id),
 
-              liked_by_me:
-                likedSet.has(reply.id),
+              liked_by_me: likedSet.has(reply.id),
 
               replies: [],
             })),
@@ -824,10 +751,7 @@ export default function ArtifactComments({
 
       setComments(nested);
     } catch (e: any) {
-      console.warn(
-        'Comments fetch error:',
-        e?.message
-      );
+      console.warn('Comments fetch error:', e?.message);
     } finally {
       setLoading(false);
     }
@@ -844,49 +768,35 @@ export default function ArtifactComments({
   const post = async () => {
     const trimmed = text.trim();
 
-    if (
-      !trimmed ||
-      !currentUserId ||
-      posting
-    ) {
+    if (!trimmed || !currentUserId || posting || hasBannedWord) {
       return;
     }
 
     setPosting(true);
 
-    Haptics.impactAsync(
-      Haptics.ImpactFeedbackStyle.Medium
-    );
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    const { error } = await supabase
-      .from('artifact_comments')
-      .insert({
-        artifact_id: artifactId,
-        user_id: currentUserId,
-        parent_id: replyTo?.id ?? null,
-        content: trimmed,
-      });
+    const { error } = await supabase.from('artifact_comments').insert({
+      artifact_id: artifactId,
+      user_id: currentUserId,
+      parent_id: replyTo?.id ?? null,
+      content: trimmed,
+    });
 
     if (error) {
-      Alert.alert(
-        'Could not post',
-        error.message
-      );
+      Alert.alert('Could not post', error.message);
     } else {
       setText('');
       setReplyTo(null);
+      setHasBannedWord(false);
 
       await load();
 
       setTimeout(() => {
-        scrollRef.current?.scrollToEnd({
-          animated: true,
-        });
+        scrollRef.current?.scrollToEnd({ animated: true });
       }, 150);
 
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success
-      );
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
 
     setPosting(false);
@@ -896,61 +806,37 @@ export default function ArtifactComments({
   // Like
   // ───────────────────────────────────────────────────────────────────────────
 
-  const like = async (
-    comment: ArtifactComment
-  ) => {
+  const like = async (comment: ArtifactComment) => {
     if (!currentUserId) return;
 
-    const wasLiked =
-      comment.liked_by_me;
+    const wasLiked = comment.liked_by_me;
 
-    const patch = (
-      c: ArtifactComment
-    ): ArtifactComment =>
+    const patch = (c: ArtifactComment): ArtifactComment =>
       c.id === comment.id
         ? {
             ...c,
             liked_by_me: !wasLiked,
-            likes: Math.max(
-              0,
-              c.likes +
-                (wasLiked ? -1 : 1)
-            ),
+            likes: Math.max(0, c.likes + (wasLiked ? -1 : 1)),
           }
         : {
             ...c,
-            replies:
-              c.replies.map(patch),
+            replies: c.replies.map(patch),
           };
 
     // Optimistic update
-    setComments((previous) =>
-      previous.map(patch)
-    );
+    setComments((previous) => previous.map(patch));
 
     if (wasLiked) {
       await supabase
-        .from(
-          'artifact_comment_likes'
-        )
+        .from('artifact_comment_likes')
         .delete()
-        .eq(
-          'comment_id',
-          comment.id
-        )
-        .eq(
-          'user_id',
-          currentUserId
-        );
+        .eq('comment_id', comment.id)
+        .eq('user_id', currentUserId);
     } else {
-      await supabase
-        .from(
-          'artifact_comment_likes'
-        )
-        .insert({
-          comment_id: comment.id,
-          user_id: currentUserId,
-        });
+      await supabase.from('artifact_comment_likes').insert({
+        comment_id: comment.id,
+        user_id: currentUserId,
+      });
     }
   };
 
@@ -958,64 +844,36 @@ export default function ArtifactComments({
   // Delete
   // ───────────────────────────────────────────────────────────────────────────
 
-  const del = (
-    comment: ArtifactComment
-  ) => {
-    Alert.alert(
-      'Delete comment?',
-      'This action cannot be undone.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
+  const del = (comment: ArtifactComment) => {
+    Alert.alert('Delete comment?', 'This action cannot be undone.', [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Delete',
+        style: 'destructive',
+
+        onPress: async () => {
+          const { error } = await supabase.from('artifact_comments').delete().eq('id', comment.id);
+
+          if (!error) {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+            load();
+          } else {
+            Alert.alert('Could not delete', error.message);
+          }
         },
-        {
-          text: 'Delete',
-          style: 'destructive',
-
-          onPress: async () => {
-            const { error } =
-              await supabase
-                .from(
-                  'artifact_comments'
-                )
-                .delete()
-                .eq(
-                  'id',
-                  comment.id
-                );
-
-            if (!error) {
-              Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType
-                  .Success
-              );
-
-              load();
-            } else {
-              Alert.alert(
-                'Could not delete',
-                error.message
-              );
-            }
-          },
-        },
-      ]
-    );
+      },
+    ]);
   };
 
   // ───────────────────────────────────────────────────────────────────────────
   // Counts
   // ───────────────────────────────────────────────────────────────────────────
 
-  const total =
-    comments.reduce(
-      (sum, comment) =>
-        sum +
-        1 +
-        comment.replies.length,
-      0
-    );
+  const total = comments.reduce((sum, comment) => sum + 1 + comment.replies.length, 0);
 
   // ───────────────────────────────────────────────────────────────────────────
   // Render
@@ -1040,16 +898,11 @@ export default function ArtifactComments({
             style={[
               S.headerIcon,
               {
-                backgroundColor:
-                  goldSoft,
+                backgroundColor: goldSoft,
               },
             ]}
           >
-            <Ionicons
-              name="chatbubbles-outline"
-              size={17}
-              color={gold}
-            />
+            <Ionicons name="chatbubbles-outline" size={17} color={gold} />
           </View>
 
           <View>
@@ -1058,8 +911,7 @@ export default function ArtifactComments({
                 S.headerTitle,
                 {
                   color: ink,
-                  fontSize:
-                    15 * fontScale,
+                  fontSize: 15 * fontScale,
                 },
               ]}
             >
@@ -1071,18 +923,13 @@ export default function ArtifactComments({
                 S.headerSubtitle,
                 {
                   color: inkDim,
-                  fontSize:
-                    10.5 * fontScale,
+                  fontSize: 10.5 * fontScale,
                 },
               ]}
             >
               {total === 0
                 ? 'Start the conversation'
-                : `${total} ${
-                    total === 1
-                      ? 'comment'
-                      : 'comments'
-                  }`}
+                : `${total} ${total === 1 ? 'comment' : 'comments'}`}
             </Text>
           </View>
         </View>
@@ -1100,16 +947,9 @@ export default function ArtifactComments({
           ]}
         >
           {loading ? (
-            <ActivityIndicator
-              size="small"
-              color={gold}
-            />
+            <ActivityIndicator size="small" color={gold} />
           ) : (
-            <Ionicons
-              name="refresh-outline"
-              size={16}
-              color={inkDim}
-            />
+            <Ionicons name="refresh-outline" size={16} color={inkDim} />
           )}
         </TouchableOpacity>
       </View>
@@ -1130,11 +970,7 @@ export default function ArtifactComments({
         <ScrollView
           ref={scrollRef}
           style={S.feedScroll}
-          contentContainerStyle={[
-            S.feedContent,
-            total === 0 &&
-              S.emptyFeedContent,
-          ]}
+          contentContainerStyle={[S.feedContent, total === 0 && S.emptyFeedContent]}
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
@@ -1145,15 +981,11 @@ export default function ArtifactComments({
                 style={[
                   S.loadingIcon,
                   {
-                    backgroundColor:
-                      goldSoft,
+                    backgroundColor: goldSoft,
                   },
                 ]}
               >
-                <ActivityIndicator
-                  size="small"
-                  color={gold}
-                />
+                <ActivityIndicator size="small" color={gold} />
               </View>
 
               <Text
@@ -1161,9 +993,7 @@ export default function ArtifactComments({
                   S.loadingText,
                   {
                     color: inkDim,
-                    fontSize:
-                      11.5 *
-                      fontScale,
+                    fontSize: 11.5 * fontScale,
                   },
                 ]}
               >
@@ -1176,16 +1006,11 @@ export default function ArtifactComments({
                 style={[
                   S.emptyIcon,
                   {
-                    backgroundColor:
-                      goldSoft,
+                    backgroundColor: goldSoft,
                   },
                 ]}
               >
-                <Ionicons
-                  name="chatbubble-ellipses-outline"
-                  size={28}
-                  color={gold}
-                />
+                <Ionicons name="chatbubble-ellipses-outline" size={28} color={gold} />
               </View>
 
               <Text
@@ -1193,9 +1018,7 @@ export default function ArtifactComments({
                   S.emptyTitle,
                   {
                     color: ink,
-                    fontSize:
-                      14.5 *
-                      fontScale,
+                    fontSize: 14.5 * fontScale,
                   },
                 ]}
               >
@@ -1207,110 +1030,80 @@ export default function ArtifactComments({
                   S.emptySubtitle,
                   {
                     color: inkDim,
-                    fontSize:
-                      11.5 *
-                      fontScale,
+                    fontSize: 11.5 * fontScale,
                   },
                 ]}
               >
-                Be the first to share
-                your thoughts about
-                this artifact.
+                Be the first to share your thoughts about this artifact.
               </Text>
             </View>
           ) : (
-            comments.map(
-              (comment, index) => (
-                <View
-                  key={comment.id}
-                >
-                  {index > 0 && (
-                    <View
-                      style={[
-                        S.separator,
-                        {
-                          backgroundColor:
-                            border,
-                        },
-                      ]}
-                    />
-                  )}
-
-                  <CommentRow
-                    comment={comment}
-                    currentUserId={
-                      currentUserId
-                    }
-                    onReply={(c) => {
-                      setReplyTo(c);
-
-                      setTimeout(() => {
-                        inputRef.current?.focus();
-                        scrollToComposer();
-                      }, 120);
-                    }}
-                    onLike={like}
-                    onDelete={del}
-                    onPressUser={(uid) => setProfileUserId(uid)}
-                    C={C}
-                    fontScale={
-                      fontScale
-                    }
+            comments.map((comment, index) => (
+              <View key={comment.id}>
+                {index > 0 && (
+                  <View
+                    style={[
+                      S.separator,
+                      {
+                        backgroundColor: border,
+                      },
+                    ]}
                   />
+                )}
 
-                  {/* Replies */}
-                  {comment.replies
-                    .length > 0 && (
-                    <View
-                      style={[
-                        S.repliesContainer,
-                        {
-                          borderLeftColor:
-                            borderGold,
-                        },
-                      ]}
-                    >
-                      {comment.replies.map(
-                        (reply) => (
-                          <CommentRow
-                            key={reply.id}
-                            comment={
-                              reply
-                            }
-                            currentUserId={
-                              currentUserId
-                            }
-                            onReply={() => {
-                              setReplyTo(
-                                comment
-                              );
+                <CommentRow
+                  comment={comment}
+                  currentUserId={currentUserId}
+                  onReply={(c) => {
+                    setReplyTo(c);
 
-                              setTimeout(
-                                () => {
-                                  inputRef.current?.focus();
-                                  scrollToComposer();
-                                },
-                                120
-                              );
-                            }}
-                            onLike={like}
-                            onDelete={
-                              del
-                            }
-                            onPressUser={(uid) => setProfileUserId(uid)}
-                            isReply
-                            C={C}
-                            fontScale={
-                              fontScale
-                            }
-                          />
-                        )
-                      )}
-                    </View>
-                  )}
-                </View>
-              )
-            )
+                    setTimeout(() => {
+                      inputRef.current?.focus();
+                      scrollToComposer();
+                    }, 120);
+                  }}
+                  onLike={like}
+                  onDelete={del}
+                  onPressUser={(uid) => setProfileUserId(uid)}
+                  C={C}
+                  fontScale={fontScale}
+                />
+
+                {/* Replies */}
+                {comment.replies.length > 0 && (
+                  <View
+                    style={[
+                      S.repliesContainer,
+                      {
+                        borderLeftColor: borderGold,
+                      },
+                    ]}
+                  >
+                    {comment.replies.map((reply) => (
+                      <CommentRow
+                        key={reply.id}
+                        comment={reply}
+                        currentUserId={currentUserId}
+                        onReply={() => {
+                          setReplyTo(comment);
+
+                          setTimeout(() => {
+                            inputRef.current?.focus();
+                            scrollToComposer();
+                          }, 120);
+                        }}
+                        onLike={like}
+                        onDelete={del}
+                        onPressUser={(uid) => setProfileUserId(uid)}
+                        isReply
+                        C={C}
+                        fontScale={fontScale}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
+            ))
           )}
         </ScrollView>
       </View>
@@ -1335,10 +1128,8 @@ export default function ArtifactComments({
             style={[
               S.replyBanner,
               {
-                backgroundColor:
-                  goldSoft,
-                borderColor:
-                  borderGold,
+                backgroundColor: goldSoft,
+                borderColor: borderGold,
               },
             ]}
           >
@@ -1346,16 +1137,11 @@ export default function ArtifactComments({
               style={[
                 S.replyBannerIcon,
                 {
-                  backgroundColor:
-                    raised,
+                  backgroundColor: raised,
                 },
               ]}
             >
-              <Ionicons
-                name="return-down-forward-outline"
-                size={13}
-                color={gold}
-              />
+              <Ionicons name="return-down-forward-outline" size={13} color={gold} />
             </View>
 
             <View style={S.replyBannerContent}>
@@ -1364,9 +1150,7 @@ export default function ArtifactComments({
                   S.replyLabel,
                   {
                     color: inkDim,
-                    fontSize:
-                      9.5 *
-                      fontScale,
+                    fontSize: 9.5 * fontScale,
                   },
                 ]}
               >
@@ -1379,21 +1163,16 @@ export default function ArtifactComments({
                   S.replyName,
                   {
                     color: ink,
-                    fontSize:
-                      11.5 *
-                      fontScale,
+                    fontSize: 11.5 * fontScale,
                   },
                 ]}
               >
-                {replyTo.user.first_name}{' '}
-                {replyTo.user.last_name}
+                {replyTo.user.first_name} {replyTo.user.last_name}
               </Text>
             </View>
 
             <TouchableOpacity
-              onPress={() =>
-                setReplyTo(null)
-              }
+              onPress={() => setReplyTo(null)}
               hitSlop={{
                 top: 10,
                 bottom: 10,
@@ -1401,11 +1180,7 @@ export default function ArtifactComments({
                 right: 10,
               }}
             >
-              <Ionicons
-                name="close-circle"
-                size={19}
-                color={inkDim}
-              />
+              <Ionicons name="close-circle" size={19} color={inkDim} />
             </TouchableOpacity>
           </View>
         )}
@@ -1415,9 +1190,7 @@ export default function ArtifactComments({
           {currentUser ? (
             <Avi
               user={{
-                id:
-                  currentUserId ??
-                  'me',
+                id: currentUserId ?? 'me',
                 ...currentUser,
               }}
               size={36}
@@ -1427,16 +1200,11 @@ export default function ArtifactComments({
               style={[
                 S.anonymousAvatar,
                 {
-                  backgroundColor:
-                    goldSoft,
+                  backgroundColor: goldSoft,
                 },
               ]}
             >
-              <Ionicons
-                name="person-outline"
-                size={16}
-                color={gold}
-              />
+              <Ionicons name="person-outline" size={16} color={gold} />
             </View>
           )}
 
@@ -1446,12 +1214,8 @@ export default function ArtifactComments({
               style={[
                 S.inputWrap,
                 {
-                  backgroundColor:
-                    surface,
-                  borderColor:
-                    text.trim()
-                      ? gold
-                      : border,
+                  backgroundColor: surface,
+                  borderColor: text.trim() ? gold : border,
                 },
               ]}
             >
@@ -1461,21 +1225,18 @@ export default function ArtifactComments({
                   S.inputField,
                   {
                     color: ink,
-                    fontSize:
-                      13.5 *
-                      fontScale,
+                    fontSize: 13.5 * fontScale,
                   },
                 ]}
                 placeholder={
-                  replyTo
-                    ? `Reply to ${replyTo.user.first_name}...`
-                    : 'Share your thoughts...'
+                  replyTo ? `Reply to ${replyTo.user.first_name}...` : 'Share your thoughts...'
                 }
-                placeholderTextColor={
-                  inkDim
-                }
+                placeholderTextColor={inkDim}
                 value={text}
-                onChangeText={setText}
+                onChangeText={(val) => {
+                  setText(val);
+                  setHasBannedWord(!!findBannedWord(val));
+                }}
                 multiline
                 maxLength={500}
                 returnKeyType="default"
@@ -1489,14 +1250,8 @@ export default function ArtifactComments({
                   style={[
                     S.charCount,
                     {
-                      color:
-                        text.length >
-                        450
-                          ? '#D77A3D'
-                          : inkDim,
-                      fontSize:
-                        9 *
-                        fontScale,
+                      color: text.length > 450 ? '#D77A3D' : inkDim,
+                      fontSize: 9 * fontScale,
                     },
                   ]}
                 >
@@ -1510,32 +1265,23 @@ export default function ArtifactComments({
                 S.inputWrap,
                 S.lockedInput,
                 {
-                  backgroundColor:
-                    surface,
-                  borderColor:
-                    border,
+                  backgroundColor: surface,
+                  borderColor: border,
                 },
               ]}
             >
-              <Ionicons
-                name="lock-closed-outline"
-                size={14}
-                color={inkDim}
-              />
+              <Ionicons name="lock-closed-outline" size={14} color={inkDim} />
 
               <Text
                 style={[
                   S.lockedText,
                   {
                     color: inkDim,
-                    fontSize:
-                      12.5 *
-                      fontScale,
+                    fontSize: 12.5 * fontScale,
                   },
                 ]}
               >
-                Sign in to join the
-                conversation
+                Sign in to join the conversation
               </Text>
             </View>
           )}
@@ -1544,40 +1290,34 @@ export default function ArtifactComments({
           {currentUserId && (
             <TouchableOpacity
               onPress={post}
-              disabled={
-                !text.trim() ||
-                posting
-              }
+              disabled={!text.trim() || posting || hasBannedWord}
               activeOpacity={0.8}
               style={[
                 S.sendButton,
                 {
-                  backgroundColor:
-                    text.trim()
-                      ? gold
-                      : border,
-                  opacity:
-                    text.trim()
-                      ? 1
-                      : 0.6,
+                  backgroundColor: text.trim() && !hasBannedWord ? gold : border,
+                  opacity: text.trim() && !hasBannedWord ? 1 : 0.6,
                 },
               ]}
             >
               {posting ? (
-                <ActivityIndicator
-                  size="small"
-                  color="#FFF"
-                />
+                <ActivityIndicator size="small" color="#FFF" />
               ) : (
-                <Ionicons
-                  name="arrow-up"
-                  size={18}
-                  color="#FFF"
-                />
+                <Ionicons name="arrow-up" size={18} color="#FFF" />
               )}
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Inline banned-word warning */}
+        {hasBannedWord && (
+          <View style={S.bannedWarningRow}>
+            <Ionicons name="warning-outline" size={13} color="#C0392B" />
+            <Text style={[S.bannedWarningText, { fontSize: 11 * fontScale }]}>
+              Your comment contains inappropriate language. Please edit it before sending.
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* ─────────────────────────────────────────────────────────────────────
@@ -1601,8 +1341,7 @@ const S = StyleSheet.create({
   container: {
     marginTop: 28,
     paddingTop: 20,
-    borderTopWidth:
-      StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 
   // Header
@@ -1866,10 +1605,7 @@ const S = StyleSheet.create({
     borderRadius: 20,
     paddingHorizontal: 11,
     paddingTop: 10,
-    paddingBottom:
-      Platform.OS === 'ios'
-        ? 10
-        : 8,
+    paddingBottom: Platform.OS === 'ios' ? 10 : 8,
 
     elevation: 1,
 
@@ -1939,14 +1675,8 @@ const S = StyleSheet.create({
     borderRadius: 17,
 
     paddingHorizontal: 12,
-    paddingTop:
-      Platform.OS === 'ios'
-        ? 9
-        : 7,
-    paddingBottom:
-      Platform.OS === 'ios'
-        ? 9
-        : 7,
+    paddingTop: Platform.OS === 'ios' ? 9 : 7,
+    paddingBottom: Platform.OS === 'ios' ? 9 : 7,
 
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1986,6 +1716,22 @@ const S = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  // Banned-word warning
+  bannedWarningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 7,
+    paddingHorizontal: 4,
+  },
+
+  bannedWarningText: {
+    flex: 1,
+    color: '#C0392B',
+    fontWeight: '600',
+    lineHeight: 16,
   },
 });
 

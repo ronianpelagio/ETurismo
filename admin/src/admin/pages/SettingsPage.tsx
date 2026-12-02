@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { motion } from "framer-motion";
-import { Save, Check, Sun, Moon, Monitor, Languages } from "lucide-react";
+import { Save, Sun, Moon, Monitor, Languages } from "lucide-react";
+import { toast } from "sonner";
 import PageHeader from "../components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -55,7 +55,6 @@ export default function SettingsPage() {
     () => (i18n.language as AdminLangCode) ?? "en",
   );
   const [showModal, setShowModal] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   // Keep local lang state in sync if the i18n language changes externally
   useEffect(() => {
@@ -73,8 +72,7 @@ export default function SettingsPage() {
     // Apply selected language
     setAdminLanguage(lang);
     setShowModal(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2600);
+    toast.success(t("settings.saved"));
   };
 
   const handleLangChange = (code: AdminLangCode) => {
@@ -274,19 +272,6 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
       </Tabs>
-
-      {/* ── Saved toast ───────────────────────────────────────────────────────── */}
-      {saved && (
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }}
-          className="fixed bottom-6 right-6 flex items-center gap-2 rounded-xl border border-border bg-popover px-4 py-2.5 text-sm shadow-2xl"
-        >
-          <Check className="h-3.5 w-3.5" />
-          {t("settings.saved")}
-        </motion.div>
-      )}
 
       {/* ── Confirm modal ─────────────────────────────────────────────────────── */}
       <ConfirmModal

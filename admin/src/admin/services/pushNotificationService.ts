@@ -10,16 +10,11 @@ export type PushNotificationInput = {
 export async function sendPushNotification(
   input: PushNotificationInput,
 ): Promise<void> {
-  const { data, error } = await supabase.functions.invoke(
-    "send-push-notification",
-    {
-      body: input,
-    },
-  );
+  const { error } = await supabase.functions.invoke("send-push-notification", {
+    body: input,
+  });
 
   if (error) {
     throw new Error(error.message || "Push notification delivery failed.");
   }
-
-  console.log("Push notification result:", data);
 }
