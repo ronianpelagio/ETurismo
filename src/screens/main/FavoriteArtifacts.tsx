@@ -11,15 +11,18 @@ import {
   Modal,
   Dimensions,
   ScrollView,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { supabase } from '../../services/supabase';
 import { setAudioModeAsync, createAudioPlayer } from 'expo-audio';
 import { STORAGE_KEYS, getStringArray } from '../../utils/storage';
 import { useAppTheme } from '../../context/ThemeContext';
 import { StatusBar } from 'expo-status-bar';
 import { THEMES } from '../../constants/themes';
+import EmptyState from '../../components/EmptyState';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -473,16 +476,16 @@ export default function FavoriteArtifacts({ onBack }: { onBack: () => void }) {
   const [allArtifacts, setAllArtifacts] = useState<Artifact[]>([]);
   const [favoriteArtifactIds, setFavoriteArtifactIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
 
   useEffect(() => {
     loadFavoriteArtifacts();
   }, []);
 
-  async function loadFavoriteArtifacts() {
-    setLoading(true);
+  async function loadFavoriteArtifacts(isRefresh = false) {
+    if (!isRefresh) setLoading(true);
     try {
-      // Get favorite artifact IDs from storage
       const favorites = await getStringArray(STORAGE_KEYS.favoriteArtifacts);
       setFavoriteArtifactIds(favorites);
 
@@ -491,7 +494,6 @@ export default function FavoriteArtifacts({ onBack }: { onBack: () => void }) {
         return;
       }
 
-      // Fetch artifacts from Supabase
       const { data, error } = await supabase
         .from('artifacts')
         .select('*')
@@ -507,8 +509,15 @@ export default function FavoriteArtifacts({ onBack }: { onBack: () => void }) {
       console.error('Error loading favorite artifacts:', error);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await loadFavoriteArtifacts(true);
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -530,17 +539,21 @@ export default function FavoriteArtifacts({ onBack }: { onBack: () => void }) {
           <ActivityIndicator size="large" color={C.gold} />
         </View>
       ) : allArtifacts.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="heart-outline" size={48} color={C.inkLight} />
-          <Text style={styles.emptyText}>No favorite artifacts yet</Text>
-        </View>
+        <EmptyState
+          icon="heart-outline"
+          title="No favorites yet"
+          description="Explore the museum and tap the heart icon on artifacts you love"
+        />
       ) : (
         <FlatList
           data={allArtifacts}
           renderItem={({ item }) => (
             <TouchableOpacity 
               style={styles.artifactCardUnlocked}
-              onPress={() => setSelectedArtifact(item)}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSelectedArtifact(item);
+              }}
               activeOpacity={0.7}
             >
               <View style={styles.unlockedImageWrapper}>
@@ -561,6 +574,14 @@ export default function FavoriteArtifacts({ onBack }: { onBack: () => void }) {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.artifactsList}
           scrollEnabled={true}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={C.gold}
+              colors={[C.gold]}
+            />
+          }
         />
       )}
 

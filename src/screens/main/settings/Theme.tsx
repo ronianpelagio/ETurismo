@@ -32,6 +32,7 @@ export default function Theme({ navigation }: any) {
 
   const descriptions: Record<ThemeName, string> = {
     light: 'Clean and bright',
+    dark: 'Elegant night mode',
     warm: 'Soft and comfortable',
     sage: 'Calm and natural',
     sepia: 'Classic and warm',
@@ -86,7 +87,7 @@ export default function Theme({ navigation }: any) {
       ]}
       edges={['top', 'bottom']}
     >
-      <StatusBar style="dark" />
+      <StatusBar style={selectedTheme === 'dark' ? 'light' : 'dark'} />
 
       {/* Header */}
       <View

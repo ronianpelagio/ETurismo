@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, Image,
-  StyleSheet, Alert, ImageBackground,
+  StyleSheet, Alert, ImageBackground, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Haptics from 'expo-haptics';
 import { useAppTheme } from '../../context/ThemeContext';
 import { useAppContext } from '../../context/AppContext';
 import { THEMES } from '../../constants/themes';
 import { getVisitHistory, clearVisitHistory, VisitEntry } from '../../utils/storage';
+import EmptyState from '../../components/EmptyState';
 
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return {
@@ -71,16 +73,24 @@ export default function VisitHistory({ navigation }: any) {
 
   const [history, setHistory] = useState<VisitEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (isRefresh = false) => {
+    if (!isRefresh) setLoading(true);
     const entries = await getVisitHistory();
     setHistory(entries);
     setLoading(false);
+    setRefreshing(false);
   };
 
   // Reload every time screen is focused
   useFocusEffect(useCallback(() => { load(); }, []));
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await load(true);
+  };
 
   const handleClear = () => {
     Alert.alert(
@@ -92,6 +102,7 @@ export default function VisitHistory({ navigation }: any) {
           text: 'Clear All',
           style: 'destructive',
           onPress: async () => {
+            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             await clearVisitHistory();
             setHistory([]);
           },
@@ -144,7 +155,14 @@ export default function VisitHistory({ navigation }: any) {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }} refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor={C.gold}
+          colors={[C.gold]}
+        />
+      }>
 
         {/* ── Hero header ── */}
         <ImageBackground
@@ -194,15 +212,11 @@ export default function VisitHistory({ navigation }: any) {
             <Text style={{ color: C.inkDim, fontSize: 13 }}>Loading…</Text>
           </View>
         ) : history.length === 0 ? (
-          <View style={s.emptyWrap}>
-            <View style={s.emptyIcon}>
-              <Ionicons name="time-outline" size={34} color={C.gold} />
-            </View>
-            <Text style={s.emptyTitle}>No visits yet</Text>
-            <Text style={s.emptySub}>
-              Open any artifact from the Home screen or QR Scanner — your visits will appear here.
-            </Text>
-          </View>
+          <EmptyState
+            icon="time-outline"
+            title="No visits yet"
+            description="Open any artifact from the Home screen or QR Scanner — your visits will appear here."
+          />
         ) : (
           groups.map(group => (
             <View key={group.label}>
