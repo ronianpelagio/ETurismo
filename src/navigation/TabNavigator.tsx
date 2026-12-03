@@ -96,6 +96,7 @@ export default function TabNavigator() {
   const [index, setIndex] = useState(0);
   const [navbarVisible, setNavbarVisible] = useState(true);
   const [mapOpen, setMapOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const effectiveNavbarVisible = navbarVisible;
 
@@ -117,7 +118,7 @@ export default function TabNavigator() {
   // NAVIGATION
   // ─────────────────────────────
   const goToPage = async (i: number) => {
-    if (mapOpen) return;
+    if (mapOpen || modalOpen) return;
 
     pagerRef.current?.setPage(i);
     setIndex(i);
@@ -131,12 +132,12 @@ export default function TabNavigator() {
             ref={pagerRef}
             style={{ flex: 1 }}
             initialPage={0}
-            scrollEnabled={!mapOpen}
+            scrollEnabled={!mapOpen && !modalOpen}
             onPageSelected={(e) => setIndex(e.nativeEvent.position)}
           >
-            <View key="0"><Home setNavbarVisible={setNavbarVisible} onOpenScanner={() => goToPage(2)} onGoAnnouncements={() => goToPage(1)} onGoEvents={() => goToPage(3)} onMapVisibilityChange={setMapOpen} /></View>
+            <View key="0"><Home setNavbarVisible={setNavbarVisible} onOpenScanner={() => goToPage(2)} onGoAnnouncements={() => goToPage(1)} onGoEvents={() => goToPage(3)} onMapVisibilityChange={setMapOpen} onModalVisibilityChange={setModalOpen} /></View>
             <View key="1"><Announcements setNavbarVisible={setNavbarVisible} /></View>
-            <View key="2"><QRScanner setNavbarVisible={setNavbarVisible} isActive={index === 2} /></View>
+            <View key="2"><QRScanner setNavbarVisible={setNavbarVisible} isActive={index === 2} onModalVisibilityChange={setModalOpen} /></View>
             <View key="3"><Events setNavbarVisible={setNavbarVisible} /></View>
             <View key="4"><SettingsStack setNavbarVisible={setNavbarVisible} /></View>
           </PagerView>

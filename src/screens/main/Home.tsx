@@ -1032,13 +1032,14 @@ function LoadingDot({ delay }: { delay: number }) {
 //                 state is re-read right after the user returns from the scanner.
 // onOpenScanner → called by "Scan to Discover"; the parent must switch to the
 //                 existing QR Scanner tab/screen.
-export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, onGoAnnouncements, onGoEvents, onMapVisibilityChange }: {
+export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, onGoAnnouncements, onGoEvents, onMapVisibilityChange, onModalVisibilityChange }: {
   setNavbarVisible?: (visible: boolean) => void;
   isActive?: boolean;
   onOpenScanner?: () => void;
   onGoAnnouncements?: () => void;
   onGoEvents?: () => void;
   onMapVisibilityChange?: (visible: boolean) => void;
+  onModalVisibilityChange?: (visible: boolean) => void;
 }) {
   const { theme } = useAppTheme();
   C = buildC(theme);
@@ -1206,10 +1207,12 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
     resetHighlight,
   } = useAudioWordHighlight({ text: currentAudioDesc, durationSeconds: audioDuration });
 
-  // ── Navbar visibility ──
+  // ── Navbar visibility + Modal lock ──
   useEffect(() => {
-    setNavbarVisible?.(!selectedArtifact && !showProfileSheet && !showMapModal && !showVisitInfoModal && !showNotifPanel);
-  }, [selectedArtifact, showProfileSheet, showMapModal, showVisitInfoModal, showNotifPanel]);
+    const hasOpenModal = !!(selectedArtifact || showProfileSheet || showMapModal || showVisitInfoModal || showNotifPanel || showHomeModelViewer);
+    setNavbarVisible?.(!hasOpenModal);
+    onModalVisibilityChange?.(hasOpenModal);
+  }, [selectedArtifact, showProfileSheet, showMapModal, showVisitInfoModal, showNotifPanel, showHomeModelViewer]);
 
   const handleScroll = (event: any) => {
     const currentY = event.nativeEvent.contentOffset.y;
@@ -2797,28 +2800,83 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
     <script type="module" src="https://unpkg.com/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
     <style>
       * { box-sizing: border-box; }
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #100e0b; }
-      model-viewer { width: 100%; height: 100%; --poster-color: #100e0b; }
+      html, body { 
+        width: 100%; 
+        height: 100%; 
+        margin: 0; 
+        overflow: hidden; 
+        background: linear-gradient(135deg, #f5f1e8 0%, #e8dcc8 100%);
+      }
+      model-viewer { 
+        width: 100%; 
+        height: 100%; 
+        --poster-color: transparent;
+        --progress-bar-color: #C9A84C;
+      }
+      /* Building effect container */
+      #building-mask {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 0%;
+        background: transparent;
+        pointer-events: none;
+        z-index: 1;
+        transition: height 0.3s ease-out;
+      }
+      model-viewer {
+        clip-path: inset(0 0 0 0);
+        transition: clip-path 0.3s ease-out;
+      }
     </style>
   </head>
   <body>
-    <model-viewer src="${modelUrl.replace(/"/g, '&quot;')}" alt="${selectedArtifact.name.replace(/"/g, '&quot;')}" camera-controls auto-rotate shadow-intensity="1" loading="eager"></model-viewer>
+    <model-viewer 
+      src="${modelUrl.replace(/"/g, '&quot;')}" 
+      alt="${selectedArtifact.name.replace(/"/g, '&quot;')}" 
+      camera-controls 
+      auto-rotate 
+      shadow-intensity="1" 
+      loading="eager"
+      environment-image="neutral"
+    ></model-viewer>
     <script>
       const viewer = document.querySelector('model-viewer');
-      function post(msg) { try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch(_) {} }
-      viewer.addEventListener('progress', (e) => { post({ type: 'progress', value: Math.round((e.detail.totalProgress || 0) * 100) }); });
-      viewer.addEventListener('load',  () => { post({ type: 'loaded' }); });
-      viewer.addEventListener('error', () => { post({ type: 'error'  }); });
+      let lastProgress = 0;
+      
+      function post(msg) { 
+        try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch(_) {} 
+      }
+      
+      function updateBuildingEffect(progress) {
+        const clipBottom = Math.max(0, 100 - progress);
+        viewer.style.clipPath = 'inset(0 0 ' + clipBottom + '% 0)';
+      }
+      
+      viewer.addEventListener('progress', (e) => { 
+        const pct = Math.round((e.detail.totalProgress || 0) * 100);
+        lastProgress = pct;
+        updateBuildingEffect(pct);
+        post({ type: 'progress', value: pct }); 
+      });
+      viewer.addEventListener('load',  () => { 
+        updateBuildingEffect(100);
+        post({ type: 'loaded' }); 
+      });
+      viewer.addEventListener('error', () => { 
+        post({ type: 'error'  }); 
+      });
     </script>
   </body>
 </html>`;
 
         return (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#100e0b', zIndex: 200 }]}>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#f5f1e8', zIndex: 200 }]}>
             {!homeModelViewerError && baseUrl ? (
               <WebView
                 source={{ html, baseUrl }}
-                style={{ flex: 1, backgroundColor: '#100e0b' }}
+                style={{ flex: 1, backgroundColor: '#f5f1e8' }}
                 originWhitelist={['*']}
                 javaScriptEnabled
                 domStorageEnabled
@@ -2840,7 +2898,7 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
             ) : (
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 32 }}>
                 <Ionicons name="alert-circle-outline" size={40} color="#C9A84C" />
-                <Text style={{ color: '#f1e8d2', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
+                <Text style={{ color: '#1a1510', fontSize: 15, textAlign: 'center', lineHeight: 22 }}>
                   {homeModelViewerError
                     ? 'The 3D viewer could not be loaded.'
                     : 'This 3D model URL is invalid or insecure.'}
@@ -2854,21 +2912,27 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                 pointerEvents="none"
                 style={{
                   ...StyleSheet.absoluteFill,
-                  backgroundColor: 'rgba(10,8,6,0.82)',
+                  backgroundColor: 'rgba(245,241,232,0.92)',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'flex-end',
+                  paddingBottom: 60,
                   padding: 32,
                 }}
               >
                 <View style={{
                   width: '100%',
-                  backgroundColor: 'rgba(26,22,18,0.95)',
+                  backgroundColor: '#fff',
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: 'rgba(201,168,76,0.3)',
+                  borderColor: 'rgba(201,168,76,0.35)',
                   padding: 24,
                   alignItems: 'center',
                   gap: 10,
+                  shadowColor: '#000',
+                  shadowOpacity: 0.08,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowRadius: 16,
+                  elevation: 6,
                 }}>
                   <View style={{
                     width: 56, height: 56, borderRadius: 28,
@@ -2879,16 +2943,16 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                   }}>
                     <Ionicons name="cube-outline" size={28} color="#C9A84C" />
                   </View>
-                  <Text style={{ color: '#f1e8d2', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 }}>
+                  <Text style={{ color: '#1a1510', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 }}>
                     Loading 3D Artifact
                   </Text>
-                  <Text style={{ color: 'rgba(241,232,210,0.55)', fontSize: 12, fontWeight: '500' }} numberOfLines={1}>
+                  <Text style={{ color: 'rgba(26,21,16,0.5)', fontSize: 12, fontWeight: '500' }} numberOfLines={1}>
                     {selectedArtifact.name}
                   </Text>
                   {/* Progress bar */}
                   <View style={{
                     width: '100%', height: 6, borderRadius: 3,
-                    backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden', marginTop: 6,
+                    backgroundColor: 'rgba(0,0,0,0.08)', overflow: 'hidden', marginTop: 6,
                   }}>
                     <View style={{
                       height: '100%', borderRadius: 3,
@@ -2911,13 +2975,13 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                 paddingHorizontal: 18,
                 paddingTop: insets.top + 12,
                 paddingBottom: 12,
-                backgroundColor: 'rgba(10,8,6,0.55)',
+                backgroundColor: 'rgba(245,241,232,0.88)',
                 zIndex: 10,
               }}
             >
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ color: '#C9A84C', fontSize: 9, fontWeight: '800', letterSpacing: 2 }}>3D ARTIFACT</Text>
-                <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
+                <Text style={{ color: '#1a1510', fontSize: 17, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
                   {selectedArtifact.name}
                 </Text>
               </View>
@@ -2932,13 +2996,18 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                 style={{
                   width: 42, height: 42, borderRadius: 21,
                   alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: 'rgba(30,27,23,0.75)',
+                  backgroundColor: 'rgba(255,255,255,0.9)',
                   borderWidth: 1, borderColor: 'rgba(201,168,76,0.4)',
+                  shadowColor: '#000',
+                  shadowOpacity: 0.1,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowRadius: 8,
+                  elevation: 4,
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Close 3D viewer"
               >
-                <Ionicons name="close" size={22} color="#fff" />
+                <Ionicons name="close" size={22} color="#1a1510" />
               </TouchableOpacity>
             </View>
 
@@ -2950,8 +3019,13 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                   position: 'absolute', bottom: 38, alignSelf: 'center',
                   flexDirection: 'row', alignItems: 'center', gap: 7,
                   paddingHorizontal: 14, paddingVertical: 9, borderRadius: 30,
-                  backgroundColor: 'rgba(10,8,6,0.72)',
+                  backgroundColor: 'rgba(26,21,16,0.85)',
                   borderWidth: 1, borderColor: 'rgba(201,168,76,0.4)',
+                  shadowColor: '#000',
+                  shadowOpacity: 0.15,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowRadius: 8,
+                  elevation: 4,
                 }}
               >
                 <Ionicons name="hand-left-outline" size={15} color="#C9A84C" />

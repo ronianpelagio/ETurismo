@@ -544,24 +544,72 @@ function createModelViewerHtml(modelUrl: string, artifactName: string): string {
     <script type="module" src="https://unpkg.com/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
     <style>
       * { box-sizing: border-box; }
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #100e0b; }
-      model-viewer { width: 100%; height: 100%; --poster-color: #100e0b; }
+      html, body { 
+        width: 100%; 
+        height: 100%; 
+        margin: 0; 
+        overflow: hidden; 
+        background: linear-gradient(135deg, #f5f1e8 0%, #e8dcc8 100%);
+      }
+      model-viewer { 
+        width: 100%; 
+        height: 100%; 
+        --poster-color: transparent;
+        --progress-bar-color: #C9A84C;
+      }
+      /* Building effect container */
+      #building-mask {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 0%;
+        background: transparent;
+        pointer-events: none;
+        z-index: 1;
+        transition: height 0.3s ease-out;
+      }
+      model-viewer {
+        clip-path: inset(0 0 0 0);
+        transition: clip-path 0.3s ease-out;
+      }
     </style>
   </head>
   <body>
-    <model-viewer src="${escapedUrl}" alt="${escapedName}" camera-controls auto-rotate shadow-intensity="1" loading="eager"></model-viewer>
+    <model-viewer 
+      src="${escapedUrl}" 
+      alt="${escapedName}" 
+      camera-controls 
+      auto-rotate 
+      shadow-intensity="1" 
+      loading="eager"
+      environment-image="neutral"
+    ></model-viewer>
     <script>
       const viewer = document.querySelector('model-viewer');
+      let lastProgress = 0;
+      
       function post(msg) {
         try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch(_) {}
       }
+      
+      function updateBuildingEffect(progress) {
+        const clipBottom = Math.max(0, 100 - progress);
+        viewer.style.clipPath = 'inset(0 0 ' + clipBottom + '% 0)';
+      }
+      
       viewer.addEventListener('progress', (e) => {
         const pct = Math.round((e.detail.totalProgress || 0) * 100);
+        lastProgress = pct;
+        updateBuildingEffect(pct);
         post({ type: 'progress', value: pct });
       });
+      
       viewer.addEventListener('load', () => {
+        updateBuildingEffect(100);
         post({ type: 'loaded' });
       });
+      
       viewer.addEventListener('error', () => {
         post({ type: 'error' });
       });
@@ -1057,7 +1105,7 @@ function ArtifactModal({
               accessibilityRole="button"
               accessibilityLabel="Close 3D viewer and return to artifact details"
             >
-              <Ionicons name="close" size={22} color="#fff" />
+              <Ionicons name="close" size={22} color="#1a1510" />
             </TouchableOpacity>
           </View>
           {modelLoaded && (
@@ -1084,24 +1132,30 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     shadowOffset: { width: 0, height: -6 }, shadowRadius: 22, elevation: 26,
   },
   modelViewerScreen: {
-    backgroundColor: '#100e0b',
+    backgroundColor: '#f5f1e8',
   },
   modelLoadingOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(10,8,6,0.82)',
+    backgroundColor: 'rgba(245,241,232,0.92)',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 60,
     padding: 32,
   },
   modelLoadingCard: {
     width: '100%',
-    backgroundColor: 'rgba(26,22,18,0.95)',
+    backgroundColor: '#fff',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(201,168,76,0.3)',
+    borderColor: 'rgba(201,168,76,0.35)',
     padding: 24,
     alignItems: 'center',
     gap: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 16,
+    elevation: 6,
   },
   modelLoadingIconWrap: {
     width: 56,
@@ -1115,13 +1169,13 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     marginBottom: 4,
   },
   modelLoadingTitle: {
-    color: '#f1e8d2',
+    color: '#1a1510',
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: 0.2,
   },
   modelLoadingName: {
-    color: 'rgba(241,232,210,0.55)',
+    color: 'rgba(26,21,16,0.5)',
     fontSize: 12,
     fontWeight: '500',
     maxWidth: '100%',
@@ -1130,7 +1184,7 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     width: '100%',
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(0,0,0,0.08)',
     overflow: 'hidden',
     marginTop: 6,
   },
@@ -1147,7 +1201,7 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
   },
   modelViewerWebView: {
     flex: 1,
-    backgroundColor: '#100e0b',
+    backgroundColor: '#f5f1e8',
   },
   modelViewerHeader: {
     position: 'absolute',
@@ -1158,7 +1212,7 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 12,
-    backgroundColor: 'rgba(10,8,6,0.55)',
+    backgroundColor: 'rgba(245,241,232,0.88)',
     zIndex: 10,
   },
   modelViewerTitleWrap: {
@@ -1172,7 +1226,7 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     letterSpacing: 2,
   },
   modelViewerTitle: {
-    color: '#fff',
+    color: '#1a1510',
     fontSize: 17,
     fontWeight: '800',
     marginTop: 2,
@@ -1181,8 +1235,13 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     width: 42, height: 42,
     alignItems: 'center', justifyContent: 'center',
     borderRadius: 21,
-    backgroundColor: 'rgba(30,27,23,0.75)',
+    backgroundColor: 'rgba(255,255,255,0.9)',
     borderWidth: 1, borderColor: C.borderGold,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    elevation: 4,
   },
   modelViewerHint: {
     position: 'absolute',
@@ -1194,9 +1253,14 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 30,
-    backgroundColor: 'rgba(10,8,6,0.72)',
+    backgroundColor: 'rgba(26,21,16,0.85)',
     borderWidth: 1,
     borderColor: C.borderGold,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    elevation: 4,
   },
   modelViewerHintText: {
     color: '#fff',
@@ -1211,7 +1275,7 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
     paddingHorizontal: 30,
   },
   modelViewerErrorText: {
-    color: '#f1e8d2',
+    color: '#1a1510',
     textAlign: 'center',
     fontSize: 15,
     lineHeight: 22,
@@ -1418,9 +1482,11 @@ function getAmsStyles(C: ReturnType<typeof buildC>) { return StyleSheet.create({
 export default function QRScanner({
   setNavbarVisible,
   isActive = false,
+  onModalVisibilityChange,
 }: {
   setNavbarVisible?: (v: boolean) => void;
   isActive?: boolean;
+  onModalVisibilityChange?: (visible: boolean) => void;
 }) {
   const { theme } = useAppTheme(); C = buildC(theme); sf = getSfStyles(C); ams = getAmsStyles(C); styles = getStyles(C);
   const { user } = useAuthStore();
@@ -1468,9 +1534,11 @@ export default function QRScanner({
     }
   }, [isActive, scannedArtifactsLoaded, artifact, showFeedback]);
 
-  // Hide navbar while any scanner modal is open
+  // Hide navbar while any scanner modal is open; also lock page swiping
   useEffect(() => {
-    setNavbarVisible?.(!artifact && !showFeedback);
+    const hasOpenModal = !!(artifact || showFeedback);
+    setNavbarVisible?.(!hasOpenModal);
+    onModalVisibilityChange?.(hasOpenModal);
   }, [artifact, showFeedback]);
 
   // Load scanned artifacts from storage
