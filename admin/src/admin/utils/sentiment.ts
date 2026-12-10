@@ -20,7 +20,13 @@ export interface SentimentResult {
   /** Number of tokens matched in each direction. */
   positiveHits: number;
   negativeHits: number;
+  /** True when profanity was detected — sentiment is always "negative". */
+  profane: boolean;
+  /** The normalized banned word that matched, if any. */
+  matchedProfanity: string | null;
 }
+
+import { findProfanity } from "./profanity";
 
 // ─── Word lists ────────────────────────────────────────────────────────────────
 
@@ -221,13 +227,28 @@ const THRESHOLD = 1;
  */
 export function analyzeSentiment(text: string): SentimentResult {
   if (!text || !text.trim()) {
-    return { sentiment: "neutral", score: 0, positiveHits: 0, negativeHits: 0 };
+    return { sentiment: "neutral", score: 0, positiveHits: 0, negativeHits: 0, profane: false, matchedProfanity: null };
   }
 
+  // ── 1. Profanity check — ALWAYS negative, overrides everything ──
+  const matchedProfanity = findProfanity(text);
+
+  if (matchedProfanity) {
+    return {
+      sentiment: "negative",
+      score: -5,
+      positiveHits: 0,
+      negativeHits: 1,
+      profane: true,
+      matchedProfanity,
+    };
+  }
+
+  // ── 2. Keyword scoring with a 3-token negation window ──
   const normalized = text
     .toLowerCase()
     .replace(/\b(don't|doesn't|didn't|can't|cannot|won't|isn't|aren't|weren't)\b/g, (contraction) =>
-      contraction.replace(/'/g, ""),
+      contraction.replace(/['’]/g, ""),
     )
     .replace(/(\b)idon['’]?t\b/g, "$1idont");
 
@@ -240,13 +261,14 @@ export function analyzeSentiment(text: string): SentimentResult {
   let score = 0;
   let positiveHits = 0;
   let negativeHits = 0;
-  let negationActive = false;
+  let negationTokensLeft = 0;
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
 
     if (NEGATORS.has(token)) {
-      negationActive = true;
+      // negation carries across up to 3 tokens ("not a very good" still flips "good")
+      negationTokensLeft = 3;
       continue;
     }
 
@@ -254,28 +276,26 @@ export function analyzeSentiment(text: string): SentimentResult {
     const negScore = NEGATIVE_WORDS[token];
 
     if (posScore !== undefined && posScore !== 0) {
-      const applied = negationActive ? -posScore : posScore;
+      const applied = negationTokensLeft > 0 ? -posScore : posScore;
       score += applied;
       if (applied > 0) positiveHits++;
       else negativeHits++;
-      negationActive = false;
+      negationTokensLeft = 0;
       continue;
     }
 
     if (negScore !== undefined && negScore !== 0) {
-      const applied = negationActive ? -negScore : negScore;
+      // A negator before a negative word softens it ("not bad" → mildly positive)
+      const applied = negationTokensLeft > 0 ? Math.min(-negScore, 1) : negScore;
       score += applied;
       if (applied < 0) negativeHits++;
       else positiveHits++;
-      negationActive = false;
+      negationTokensLeft = 0;
       continue;
     }
 
-    // Any non-sentiment word resets short-distance negation after 2 tokens
-    if (negationActive) {
-      // allow negation to carry across one filler word then expire
-      negationActive = false;
-    }
+    // Non-sentiment filler words consume the negation window
+    if (negationTokensLeft > 0) negationTokensLeft--;
   }
 
   const sentiment: Sentiment =
@@ -285,7 +305,7 @@ export function analyzeSentiment(text: string): SentimentResult {
         ? "negative"
         : "neutral";
 
-  return { sentiment, score, positiveHits, negativeHits };
+  return { sentiment, score, positiveHits, negativeHits, profane: false, matchedProfanity: null };
 }
 
 /** Convenience: return only the label. */

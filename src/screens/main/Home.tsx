@@ -26,6 +26,7 @@ import ArtifactComments from './ArtifactComments';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import DevotionalHub from '../devotional/DevotionalHub';
 import type { Artifact } from '../../features/artifacts/types';
 import {
   ARTIFACT_CATEGORY_IMAGES,
@@ -1106,6 +1107,8 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
   const [showProfileSheet, setShowProfileSheet] = useState(false);
   const [showVisitInfoModal, setShowVisitInfoModal] = useState(false);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
+  const [showDevotional, setShowDevotional] = useState(false);
+  const [devotionalInitial, setDevotionalInitial] = useState<'hub' | 'stations' | 'rosary'>('hub');
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   // Persisted per-item read/dismissed sets — loaded from AsyncStorage on mount
   const [notifReadIds, setNotifReadIds]           = useState<Set<string>>(new Set());
@@ -1209,7 +1212,7 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
 
   // ── Navbar visibility + Modal lock ──
   useEffect(() => {
-    const hasOpenModal = !!(selectedArtifact || showProfileSheet || showMapModal || showVisitInfoModal || showNotifPanel || showHomeModelViewer);
+    const hasOpenModal = !!(selectedArtifact || showProfileSheet || showMapModal || showVisitInfoModal || showNotifPanel || showHomeModelViewer || showDevotional);
     setNavbarVisible?.(!hasOpenModal);
     onModalVisibilityChange?.(hasOpenModal);
   }, [selectedArtifact, showProfileSheet, showMapModal, showVisitInfoModal, showNotifPanel, showHomeModelViewer]);
@@ -1978,6 +1981,11 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
     );
   }
 
+  // ── Devotional Hub (full-screen overlay) ──
+  if (showDevotional) {
+    return <DevotionalHub onBack={() => setShowDevotional(false)} initialScreen={devotionalInitial} />;
+  }
+
   // ─── Main render ─────────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
@@ -2404,6 +2412,124 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
         )}
 
         {/* ══════════════════════════════════════════════════════
+            DEVOTIONAL GUIDE
+        ══════════════════════════════════════════════════════ */}
+        {!searchQuery && (
+          <View style={{ marginTop: 24 }}>
+            <View style={[styles.sectionHeader, { marginTop: 0 }]}>
+              <View>
+                <Text style={styles.sectionEyebrow}>PRAYER & REFLECTION</Text>
+                <Text style={styles.sectionTitle}>Devotional Guide</Text>
+              </View>
+            </View>
+
+            <View style={{ paddingHorizontal: 20, gap: 10 }}>
+
+              {/* ── Stations of the Cross (compact) ── */}
+              <TouchableOpacity
+                onPress={() => { setDevotionalInitial('stations'); setShowDevotional(true); }}
+                activeOpacity={0.92}
+                accessibilityRole="button"
+                accessibilityLabel="Open Stations of the Cross"
+                style={{
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  shadowColor: '#5A0A1A',
+                  shadowOpacity: 0.16,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowRadius: 10,
+                  elevation: 4,
+                }}
+              >
+                <LinearGradient
+                  colors={['#7A1428', '#9B2335']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 12,
+                    paddingHorizontal: 14, paddingVertical: 12,
+                  }}
+                >
+                  <View style={{
+                    width: 42, height: 42, borderRadius: 21,
+                    backgroundColor: 'rgba(255,255,255,0.14)',
+                    borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.28)',
+                    alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Ionicons name="git-network-outline" size={20} color="#fff" />
+                  </View>
+
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ fontSize: 14.5, fontWeight: '900', color: '#fff', letterSpacing: -0.2 }}>
+                      Stations of the Cross
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons name="layers-outline" size={10} color="rgba(255,255,255,0.6)" />
+                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>
+                        14 stations · scripture & prayer
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* ── Mysteries of the Rosary (compact) ── */}
+              <TouchableOpacity
+                onPress={() => { setDevotionalInitial('rosary'); setShowDevotional(true); }}
+                activeOpacity={0.92}
+                accessibilityRole="button"
+                accessibilityLabel="Open Mysteries of the Rosary"
+                style={{
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  shadowColor: '#7A5C00',
+                  shadowOpacity: 0.16,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowRadius: 10,
+                  elevation: 4,
+                }}
+              >
+                <LinearGradient
+                  colors={['#6B4E08', '#8C6510']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 12,
+                    paddingHorizontal: 14, paddingVertical: 12,
+                  }}
+                >
+                  <View style={{
+                    width: 42, height: 42, borderRadius: 21,
+                    backgroundColor: 'rgba(255,255,255,0.14)',
+                    borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.28)',
+                    alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Ionicons name="ellipse-outline" size={20} color="#fff" />
+                  </View>
+
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ fontSize: 14.5, fontWeight: '900', color: '#fff', letterSpacing: -0.2 }}>
+                      Mysteries of the Rosary
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons name="layers-outline" size={10} color="rgba(255,255,255,0.6)" />
+                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>
+                        4 sets · 20 mysteries
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
+                </LinearGradient>
+              </TouchableOpacity>
+
+            </View>
+          </View>
+        )}
+
+        {/* ══════════════════════════════════════════════════════
             FOOTER
         ══════════════════════════════════════════════════════ */}
         <View style={styles.footer}>
@@ -2606,7 +2732,7 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                   const translations = selectedArtifact.translations || [];
                   const langMeta: Record<string, { label: string; icon: string; name: string }> = {
                     en:  { label: 'EN',  icon: 'language-outline', name: 'English'     },
-                    fil: { label: 'FIL', icon: 'language-outline', name: 'Filipino'    },
+                    fil: { label: 'FIL  ', icon: 'language-outline', name: 'Tagalog'    },
                     ceb: { label: 'CEB', icon: 'language-outline', name: 'Bisaya'      },
                     ilo: { label: 'ILO', icon: 'language-outline', name: 'Ilocano'     },
                     hil: { label: 'HIL', icon: 'language-outline', name: 'Hiligaynon'  },

@@ -23,6 +23,8 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { THEMES } from '../../constants/themes';
 import { saveTourFeedback, markFeedbackSubmitted, TourFeedback, VisitType } from '../../utils/storage';
 import { supabase } from '../../services/supabase';
+import { findBannedWord } from '../../utils/bannedWords';
+import { analyzeSentiment } from '../../utils/sentiment';
 
 const TOUR_FEEDBACK_UNLOCK_COUNT = 3;
 const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -212,6 +214,7 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
   const [visitType, setVisitType] = useState<VisitType | null>(null);
   const [heardFrom, setHeardFrom] = useState<string[]>([]);
   const [comment, setComment] = useState('');
+  const [commentProfanity, setCommentProfanity] = useState<string | null>(null);
   const [wouldRecommend, setWouldRecommend] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -284,30 +287,39 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
       let sentiment: TourFeedback['sentiment'];
 
       if (comment.trim()) {
-        try {
-          const sentimentResponse = await fetch(SENTIMENT_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: uuidv4(),
-              text: comment.trim(),
-            }),
-          });
+        // Sentiment is derived ONLY from the visitor's comment text.
+        // 1. Local classifier (includes the profanity → negative rule).
+        const local = analyzeSentiment(comment);
+        sentiment = local.sentiment;
 
-          if (sentimentResponse.ok) {
-            const result = await sentimentResponse.json();
-            if (
-              result.sentiment === 'positive' ||
-              result.sentiment === 'neutral' ||
-              result.sentiment === 'negative'
-            ) {
-              sentiment = result.sentiment;
+        // 2. The remote API may only refine a neutral result — it can never
+        //    override what the comment itself indicates.
+        if (local.sentiment === 'neutral') {
+          try {
+            const sentimentResponse = await fetch(SENTIMENT_API_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: uuidv4(),
+                text: comment.trim(),
+              }),
+            });
+
+            if (sentimentResponse.ok) {
+              const result = await sentimentResponse.json();
+              if (
+                result.sentiment === 'positive' ||
+                result.sentiment === 'neutral' ||
+                result.sentiment === 'negative'
+              ) {
+                sentiment = result.sentiment;
+              }
+            } else {
+              console.warn('Sentiment API error:', sentimentResponse.status);
             }
-          } else {
-            console.warn('Sentiment API error:', sentimentResponse.status);
+          } catch (sentimentError: any) {
+            console.warn('Sentiment API unavailable:', sentimentError?.message);
           }
-        } catch (sentimentError: any) {
-          console.warn('Sentiment API unavailable:', sentimentError?.message);
         }
       }
 
@@ -517,7 +529,10 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
                   <TextInput
                     style={styles(C).textArea}
                     value={comment}
-                    onChangeText={setComment}
+                    onChangeText={(val) => {
+                      setComment(val);
+                      setCommentProfanity(findBannedWord(val));
+                    }}
                     placeholder="Share what you enjoyed or what could be improved…"
                     placeholderTextColor={C.inkLight}
                     multiline
@@ -525,7 +540,17 @@ export default function PostTourFeedback({ visible, totalArtifacts, userId, onCl
                     maxLength={500}
                     textAlignVertical="top"
                   />
-                  <Text style={styles(C).charCount}>{comment.length}/500</Text>
+                  {commentProfanity ? (
+                    <View style={styles(C).bannedWarningRow}>
+                      <Ionicons name="warning" size={13} color={C.error} />
+                      <Text style={styles(C).bannedWarningText}>
+                        Inappropriate language detected. Please keep your feedback respectful —
+                        it will be flagged for review.
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles(C).charCount}>{comment.length}/500</Text>
+                  )}
                 </View>
 
                 {/* ── Would Recommend ── */}
@@ -693,6 +718,18 @@ function styles(C: ReturnType<typeof buildC>) {
     charCount: {
       fontSize: 10, color: C.inkLight,
       textAlign: 'right', marginTop: 4,
+    },
+    textAreaWarning: {
+      borderColor: C.error,
+    },
+    bannedWarningRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 6,
+      marginTop: 6,
+    },
+    bannedWarningText: {
+      flex: 1,
+      fontSize: 11, color: C.error, lineHeight: 16,
+      fontWeight: '600',
     },
 
     // Recommend

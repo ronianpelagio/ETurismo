@@ -649,7 +649,7 @@ function ArtifactModal({
   const playbackSubscriptionRef = useRef<any>(null);
 
   const langMeta: Record<string, string> = {
-    en: 'English', fil: 'Filipino', ja: 'Japanese', es: 'Spanish', ko: 'Korean',
+    en: 'English', fil: 'Tagalog', ja: 'Japanese', es: 'Spanish', ko: 'Korean',
     ceb: 'Bisaya', ilo: 'Ilocano', hil: 'Hiligaynon',
   };
 

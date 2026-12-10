@@ -10,6 +10,38 @@ ETurismo is a museum guide platform composed of an Expo/React Native visitor app
 - Museum announcements, events, visitor feedback, and analytics
 - Responsive administration dashboard
 
+## System algorithms
+
+ETurismo currently uses deterministic business rules and a weighted, lexicon-based
+sentiment classifier. It does not implement fuzzy logic or ABC analysis.
+
+### Visitor feedback and sentiment
+
+The mobile app checks that a visitor has provided a 1–5 star rating, visit type,
+and recommendation choice before submission. If a written comment is provided,
+the app sends it to the configured sentiment API and stores a recognized
+`positive`, `neutral`, or `negative` result with the feedback. The API's internal
+classification method is external to this repository.
+
+In the admin dashboard, comments without a stored sentiment label are classified
+locally by `admin/src/admin/utils/sentiment.ts`:
+
+1. Normalize the text and split it into tokens.
+2. Look up tokens in weighted positive and negative word lists; a nearby
+   negation word reverses the next matched word's score.
+3. Sum the scores. A total greater than `1` is **positive**, less than `-1` is
+   **negative**, and any other total is **neutral**.
+
+This is a lightweight rule-based classifier, not a trained machine-learning or
+fuzzy-logic model. The mobile API and admin fallback are separate classifiers.
+
+### Feedback analytics
+
+The dashboard calculates the average rating as the sum of submitted ratings
+divided by the number of feedback entries. The recommendation percentage is
+`(number of “yes” responses / total feedback) × 100`, rounded to a whole percent.
+These are descriptive statistics; they do not use ABC analysis.
+
 ## Project structure
 
 ```text

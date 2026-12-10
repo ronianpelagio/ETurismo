@@ -6,9 +6,9 @@ import SettingsPageShell, { settingsPalette } from '../../../features/settings/c
 import { SectionLabel } from '../../../features/settings/components/PreferenceCard';
 
 const FAQS = [
-  { question: 'How do I favorite artifacts?', answer: 'Open an artifact and tap the heart icon. You can find it again under Favorite Artifacts on your profile.' },
-  { question: 'Can I listen in different languages?', answer: 'Yes. Available artifact guides can be played in English, Filipino, Japanese, Spanish, and Korean.' },
-  { question: 'How do I scan a QR code?', answer: 'Tap the raised Scan button in the main navigation, allow camera access, and place the museum QR code inside the frame.' },
+  { question: 'How do I add an artifact to my favorites?', answer: 'Open an artifact and tap the heart icon. You can find it later under Favorite Artifacts on your profile.' },
+  { question: 'Can I listen to guides in different languages?', answer: 'Yes. The available artifact guides can be played in English, Tagalog,Bisaya, hiligaynon,Ilocano, Japanese, Spanish, or Korean.' },
+  { question: 'How do I scan a QR code?', answer: 'Tap the Scan button in the main navigation, allow camera access, and place the museum QR code within the frame.' },
 ];
 
 export default function HelpSupport({ navigation }: any) {

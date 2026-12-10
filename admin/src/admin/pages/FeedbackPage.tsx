@@ -54,6 +54,33 @@ type FeedbackSummary = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * Effective sentiment for a feedback row.
+ *
+ * Rules (in order):
+ *   1. Profanity in the comment → ALWAYS "negative", even when the stored
+ *      sentiment (from the remote API) says otherwise.
+ *   2. Stored sentiment when present (it was computed from the comment).
+ *   3. Local classifier on the comment text, or null when there is no comment.
+ *
+ * Sentiment derives ONLY from the visitor's comment (highlights) — never
+ * from suggestions, ratings, or the recommend flag.
+ */
+function getEffectiveFeedbackSentiment(
+  row: TourFeedbackRow,
+): Sentiment | null {
+  const comment = row.highlights ?? "";
+
+  if (!comment.trim()) {
+    return null;
+  }
+
+  const local = analyzeSentiment(comment);
+  if (local.profane) return "negative";
+
+  return row.sentiment ?? local.sentiment;
+}
+
 const VISIT_TYPE_LABELS: Record<string, string> = {
   solo: "Solo",
   couple: "Couple",
@@ -252,8 +279,7 @@ export default function FeedbackPage() {
 
     if (sentimentFilter !== "all") {
       list = list.filter((r) => {
-        const combined = r.highlights ?? r.suggestions ?? "";
-        const sentiment = r.sentiment ?? (combined ? analyzeSentiment(combined).sentiment : null);
+        const sentiment = getEffectiveFeedbackSentiment(r);
         return sentiment === sentimentFilter;
       });
     }
@@ -275,8 +301,7 @@ export default function FeedbackPage() {
       : rows;
     const counts = { positive: 0, neutral: 0, negative: 0 };
     base.forEach((r) => {
-      const combined = r.highlights ?? r.suggestions ?? "";
-      const sentiment = r.sentiment ?? (combined ? analyzeSentiment(combined).sentiment : null);
+      const sentiment = getEffectiveFeedbackSentiment(r);
       if (sentiment) counts[sentiment]++;
     });
     return counts;
@@ -736,20 +761,18 @@ export default function FeedbackPage() {
                           {/* Sentiment badge */}
                           <td className="px-4 py-3">
                             {(() => {
-                              const combined = fb.highlights ?? fb.suggestions ?? "";
-                              if (!combined)
+                              const comment = fb.highlights ?? "";
+                              if (!comment.trim())
                                 return (
                                   <span className="text-muted-foreground/40">
                                     —
                                   </span>
                                 );
-                              const sentiment =
-                                fb.sentiment ??
-                                analyzeSentiment(combined).sentiment;
+                              const sentiment = getEffectiveFeedbackSentiment(fb);
                               return (
                                 <Badge
                                   variant="outline"
-                                  className={`rounded-full text-[10px] border flex items-center gap-1 w-fit ${SENTIMENT_STYLES[sentiment].className}`}
+                                  className={`rounded-full text-[10px] border flex items-center gap-1 w-fit ${SENTIMENT_STYLES[sentiment ?? "neutral"].className}`}
                                 >
                                   {sentiment === "positive" && (
                                     <ThumbsUp className="h-2.5 w-2.5" />
@@ -760,7 +783,7 @@ export default function FeedbackPage() {
                                   {sentiment === "neutral" && (
                                     <Minus className="h-2.5 w-2.5" />
                                   )}
-                                  {SENTIMENT_STYLES[sentiment].label}
+                                  {SENTIMENT_STYLES[sentiment ?? "neutral"].label}
                                 </Badge>
                               );
                             })()}
