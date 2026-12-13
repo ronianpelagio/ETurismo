@@ -10,6 +10,14 @@ export const esc = (value: unknown) =>
 export const titleCase = (value: string) =>
   value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
+const VISIT_TYPE_LABELS: Record<string, string> = {
+  solo: "Solo",
+  couple: "Couple",
+  family: "Family",
+  group: "Group",
+  school: "School",
+};
+
 const visitTypeLabel = (value: string | null | undefined) =>
   value ? (VISIT_TYPE_LABELS[value] ?? titleCase(value)) : "Not specified";
 

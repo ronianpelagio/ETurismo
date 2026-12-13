@@ -1,0 +1,5 @@
+project_id = "ETurismo"
+
+[auth.email.template.confirmation]
+subject = "Your ETurismo Verification Code"
+content_path = "./src/services/emailTemplate.html"

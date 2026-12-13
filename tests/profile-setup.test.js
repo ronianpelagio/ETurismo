@@ -32,7 +32,7 @@ test('signup age is capped at 100 in the form and database', () => {
   assert.match(migration, /check \(age is null or age between 1 and 100\) not valid/i);
 });
 
-test('location picker resolves map selection to selectable Philippine locations', () => {
+test('location picker loads the selectable Philippine location hierarchy', () => {
   const locationFields = readFileSync(
     'src/features/auth/components/LocationFields.tsx',
     'utf8',
@@ -42,38 +42,33 @@ test('location picker resolves map selection to selectable Philippine locations'
     'utf8',
   );
 
-  assert.match(locationFields, /Use my location/);
-  assert.match(locationFields, /reverseGeocodeAsync/);
-  assert.match(locationFields, /resolvePhilippineLocation/);
-  assert.doesNotMatch(locationFields, /code: 'map:province'/);
-  assert.match(locationsService, /export async function resolvePhilippineLocation/);
-  assert.doesNotMatch(signUp, /selectedFromMap/);
+  assert.match(locationFields, /getProvinces\(\)/);
+  assert.match(locationFields, /getCitiesMunicipalities\(value\.province\.code\)/);
+  assert.match(locationFields, /getBarangays\(value\.city\.code\)/);
+  assert.match(locationsService, /export async function getProvinces/);
+  assert.match(locationsService, /export function getCitiesMunicipalities/);
+  assert.match(locationsService, /export function getBarangays/);
 });
 
-test('open map locks tab swiping until the map is closed', () => {
+test('open modal locks tab swiping until the modal is closed', () => {
   const tabNavigator = readFileSync('src/navigation/TabNavigator.tsx', 'utf8');
-  const home = readFileSync('src/screens/main/Home.tsx', 'utf8');
-  const personalInfo = readFileSync(
-    'src/screens/main/settings/PersonalInfo.tsx',
-    'utf8',
-  );
-
-  assert.match(tabNavigator, /scrollEnabled=\{!mapOpen\}/);
-  assert.match(tabNavigator, /if \(mapOpen\) return;/);
-  assert.match(home, /onMapVisibilityChange\?\.\(true\)/);
-  assert.match(home, /onMapVisibilityChange\?\.\(false\)/);
-  assert.match(personalInfo, /onMapVisibilityChange=\{onMapVisibilityChange\}/);
-});
-
-test('tour feedback waits until the third artifact details are dismissed', () => {
   const qrScanner = readFileSync('src/screens/main/QRScanner.tsx', 'utf8');
 
-  assert.match(qrScanner, /if \(isActive && scannedArtifactsLoaded && !artifact && !pendingRatingArtifact && !showFeedback\)/);
+  assert.match(tabNavigator, /scrollEnabled=\{!mapOpen && !modalOpen\}/);
+  assert.match(tabNavigator, /if \(mapOpen \|\| modalOpen\) return;/);
+  assert.match(tabNavigator, /onModalVisibilityChange=\{setModalOpen\}/);
+  assert.match(qrScanner, /onModalVisibilityChange\?\.\(hasOpenModal\)/);
+});
+
+test('tour feedback is prompted after an artifact detail is dismissed until submitted', () => {
+  const qrScanner = readFileSync('src/screens/main/QRScanner.tsx', 'utf8');
+
   assert.match(
     qrScanner,
-    /if \(\s*scannedArtifacts\.length >= TOUR_FEEDBACK_ARTIFACT_THRESHOLD &&\s*!alreadySubmittedFeedbackRef\.current\s*\)\s*\{\s*setShowFeedback\(true\);\s*return;\s*\}/,
+    /if \(!alreadySubmittedFeedbackRef\.current\) \{\s*setShowFeedback\(true\);\s*return;\s*\}/,
   );
-  assert.doesNotMatch(qrScanner, /tourCompletedCount/);
+  assert.match(qrScanner, /resumeAfterRating\(scanAgain\)/);
+  assert.doesNotMatch(qrScanner, /TOUR_FEEDBACK_ARTIFACT_THRESHOLD/);
 });
 
 test('Home audio narration does not display unsynced word markers', () => {
