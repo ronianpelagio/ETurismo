@@ -1,4 +1,3 @@
-// eslint-disable-next-line prettier/prettier
 export const esc = (value: unknown) =>
   String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -59,7 +58,11 @@ export const emptyNote = `<p class="empty">No data for this period.</p>`;
 
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
-export type Column = { label: string; align?: "right" | "center"; width?: string };
+export type Column = {
+  label: string;
+  align?: "right" | "center";
+  width?: string;
+};
 
 export const table = (
   columns: Column[],
@@ -197,8 +200,16 @@ export type ReportDocumentOptions = {
 };
 
 export function buildReportDocument(options: ReportDocumentOptions): string {
-  const { title, code, periodLabel, dateFrom, dateTo, preparedBy, extraMeta, body } =
-    options;
+  const {
+    title,
+    code,
+    periodLabel,
+    dateFrom,
+    dateTo,
+    preparedBy,
+    extraMeta,
+    body,
+  } = options;
 
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");

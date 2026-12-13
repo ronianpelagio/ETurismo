@@ -53,7 +53,11 @@ const breakdown = (
   return (
     barChart(entries) +
     table(
-      [{ label: heading, width: "52%" }, num("Count", "24%"), num("Percentage", "24%")],
+      [
+        { label: heading, width: "52%" },
+        num("Count", "24%"),
+        num("Percentage", "24%"),
+      ],
       entries.map(([label, n]) => [esc(label), count(n), percent(n, total)]),
       [totalLabel, count(total), "100.0%"],
     )
@@ -63,13 +67,23 @@ const breakdown = (
 export function buildDashboardReportHtml(
   options: DashboardReportOptions,
 ): string {
-  const { stats, demographics, feedback, periodLabel, dateFrom, dateTo, preparedBy } =
-    options;
+  const {
+    stats,
+    demographics,
+    feedback,
+    periodLabel,
+    dateFrom,
+    dateTo,
+    preparedBy,
+  } = options;
 
   const overview: [string, string][] = [
     ["Total Visitors", count(stats.totalVisitors)],
     ["Registered Users", count(stats.users)],
-    ["Active Users (last 5 minutes, at time of printing)", count(stats.activeUsers)],
+    [
+      "Active Users (last 5 minutes, at time of printing)",
+      count(stats.activeUsers),
+    ],
     ["Blocked Users", count(stats.blockedUsers)],
     ["Total Artifacts", count(stats.artifacts)],
     ["Artifacts with QR Code", count(stats.scannedArtifacts)],
@@ -107,7 +121,9 @@ export function buildDashboardReportHtml(
 
   // Tour feedback
   const submissions = feedback.totalSubmissions;
-  const sources = Object.entries(feedback.heardFrom).sort((a, b) => b[1] - a[1]);
+  const sources = Object.entries(feedback.heardFrom).sort(
+    (a, b) => b[1] - a[1],
+  );
   const daily = (feedback.dailyTrend ?? []).filter((d) => d.submissions > 0);
 
   const body = `
@@ -146,8 +162,12 @@ export function buildDashboardReportHtml(
   <h2>6. Visitors from Other Countries</h2>
   ${
     countries.length
-      ? (countries.length > 10 ? `<p class="note">Graph shows the top 10 countries.</p>` : "") +
-        barChart(countries.slice(0, 10).map((c): [string, number] => [c.country, c.n])) +
+      ? (countries.length > 10
+          ? `<p class="note">Graph shows the top 10 countries.</p>`
+          : "") +
+        barChart(
+          countries.slice(0, 10).map((c): [string, number] => [c.country, c.n]),
+        ) +
         table(
           [
             { label: "Country", width: "32%" },
@@ -174,9 +194,18 @@ export function buildDashboardReportHtml(
       ["Submissions in Last 7 Days", count(feedback.submissionsLast7d)],
       ["Submissions in Last 30 Days", count(feedback.submissionsLast30d)],
       ["Average Tour Rating", rating(feedback.avgRating)],
-      ["Would Recommend", `${count(feedback.recommendYes)} (${percent(feedback.recommendYes, submissions)})`],
-      ["Would Not Recommend", `${count(feedback.recommendNo)} (${percent(feedback.recommendNo, submissions)})`],
-      ["Average Artifacts Explored", (feedback.avgArtifactsExplored ?? 0).toFixed(1)],
+      [
+        "Would Recommend",
+        `${count(feedback.recommendYes)} (${percent(feedback.recommendYes, submissions)})`,
+      ],
+      [
+        "Would Not Recommend",
+        `${count(feedback.recommendNo)} (${percent(feedback.recommendNo, submissions)})`,
+      ],
+      [
+        "Average Artifacts Explored",
+        (feedback.avgArtifactsExplored ?? 0).toFixed(1),
+      ],
     ],
   )}
 
@@ -192,16 +221,28 @@ export function buildDashboardReportHtml(
   <h2>9. Visit Type</h2>
   ${breakdown(
     "Visit Type",
-    Object.entries(feedback.visitTypes).map(([k, v]): [string, number] => [titleCase(k), v]),
+    Object.entries(feedback.visitTypes).map(([k, v]): [string, number] => [
+      titleCase(k),
+      v,
+    ]),
   )}
 
   <h2>10. How Visitors Heard About Us</h2>
   <p class="note">A visitor may select more than one source, so percentages can exceed 100%.</p>
   ${
     sources.length
-      ? barChart(sources.map(([source, n]): [string, number] => [titleCase(source), n])) +
+      ? barChart(
+          sources.map(([source, n]): [string, number] => [
+            titleCase(source),
+            n,
+          ]),
+        ) +
         table(
-          [{ label: "Source", width: "52%" }, num("Mentions", "24%"), num("% of Submissions", "24%")],
+          [
+            { label: "Source", width: "52%" },
+            num("Mentions", "24%"),
+            num("% of Submissions", "24%"),
+          ],
           sources.map(([source, n]) => [
             esc(titleCase(source)),
             count(n),
@@ -215,10 +256,23 @@ export function buildDashboardReportHtml(
   <p class="note">The table omits days without submissions.</p>
   ${
     daily.length
-      ? timeChart(feedback.dailyTrend.map((d) => ({ day: d.day, value: d.submissions }))) +
+      ? timeChart(
+          feedback.dailyTrend.map((d) => ({
+            day: d.day,
+            value: d.submissions,
+          })),
+        ) +
         table(
-          [{ label: "Date", width: "52%" }, num("Submissions", "24%"), num("Average Rating", "24%")],
-          daily.map((d) => [day(d.day), count(d.submissions), rating(Number(d.avg_rating))]),
+          [
+            { label: "Date", width: "52%" },
+            num("Submissions", "24%"),
+            num("Average Rating", "24%"),
+          ],
+          daily.map((d) => [
+            day(d.day),
+            count(d.submissions),
+            rating(Number(d.avg_rating)),
+          ]),
         )
       : emptyNote
   }

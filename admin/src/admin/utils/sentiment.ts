@@ -227,7 +227,14 @@ const THRESHOLD = 1;
  */
 export function analyzeSentiment(text: string): SentimentResult {
   if (!text || !text.trim()) {
-    return { sentiment: "neutral", score: 0, positiveHits: 0, negativeHits: 0, profane: false, matchedProfanity: null };
+    return {
+      sentiment: "neutral",
+      score: 0,
+      positiveHits: 0,
+      negativeHits: 0,
+      profane: false,
+      matchedProfanity: null,
+    };
   }
 
   // ── 1. Profanity check — ALWAYS negative, overrides everything ──
@@ -247,14 +254,17 @@ export function analyzeSentiment(text: string): SentimentResult {
   // ── 2. Keyword scoring with a 3-token negation window ──
   const normalized = text
     .toLowerCase()
-    .replace(/\b(don't|doesn't|didn't|can't|cannot|won't|isn't|aren't|weren't)\b/g, (contraction) =>
-      contraction.replace(/['’]/g, ""),
+    .replace(
+      /\b(don't|doesn't|didn't|can't|cannot|won't|isn't|aren't|weren't)\b/g,
+      (contraction) => contraction.replace(/['’]/g, ""),
     )
     .replace(/(\b)idon['’]?t\b/g, "$1idont");
 
   // Lowercase, remove punctuation except hyphens
-  const cleaned = normalized
-    .replace(/[^a-z0-9\u00C0-\u024F\u1E00-\u1EFF\- ]/g, " ");
+  const cleaned = normalized.replace(
+    /[^a-z0-9\u00C0-\u024F\u1E00-\u1EFF\- ]/g,
+    " ",
+  );
 
   const tokens = cleaned.split(/\s+/).filter(Boolean);
 
@@ -286,7 +296,8 @@ export function analyzeSentiment(text: string): SentimentResult {
 
     if (negScore !== undefined && negScore !== 0) {
       // A negator before a negative word softens it ("not bad" → mildly positive)
-      const applied = negationTokensLeft > 0 ? Math.min(-negScore, 1) : negScore;
+      const applied =
+        negationTokensLeft > 0 ? Math.min(-negScore, 1) : negScore;
       score += applied;
       if (applied < 0) negativeHits++;
       else positiveHits++;
@@ -305,7 +316,14 @@ export function analyzeSentiment(text: string): SentimentResult {
         ? "negative"
         : "neutral";
 
-  return { sentiment, score, positiveHits, negativeHits, profane: false, matchedProfanity: null };
+  return {
+    sentiment,
+    score,
+    positiveHits,
+    negativeHits,
+    profane: false,
+    matchedProfanity: null,
+  };
 }
 
 /** Derive tour-feedback sentiment from its visitor text, with profanity taking precedence. */
