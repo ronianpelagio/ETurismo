@@ -12,6 +12,7 @@ import { useAppTheme } from '../../../context/ThemeContext';
 import { AppTheme } from '../../../constants/themes';
 import { useLanguage, AppLanguage, LANGUAGE_META } from '../../../context/LanguageContext';
 import SettingsPageShell from '../../../features/settings/components/SettingsPageShell';
+import { Enter, Press, Pop } from '../../../features/motion';
 
 function buildC(t: AppTheme) {
   return {
@@ -83,17 +84,20 @@ export default function Language({ navigation }: any) {
       headline="Explore in your language" description="Choose the default language for artifact stories and available audio narration."
       icon="language-outline">
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>SELECT LANGUAGE</Text>
-        <Text style={styles.sectionHint}>
-          Controls the default language for artifact descriptions and audio narration throughout the app.
-        </Text>
+        <Enter from="left" distance={16}>
+          <Text style={styles.sectionLabel}>SELECT LANGUAGE</Text>
+          <Text style={styles.sectionHint}>
+            Controls the default language for artifact descriptions and audio narration throughout the app.
+          </Text>
+        </Enter>
         <View style={styles.card}>
           {LANGUAGES.map(({ code }, idx) => {
             const meta = LANGUAGE_META[code];
             const isActive = language === code;
             return (
-              <TouchableOpacity
-                key={code}
+              <Enter key={code} index={idx} delay={150} from="right" distance={20}>
+              <Press
+                scaleTo={0.985}
                 style={[
                   styles.row,
                   idx < LANGUAGES.length - 1 && styles.rowBorder,
@@ -116,9 +120,9 @@ export default function Language({ navigation }: any) {
                   </View>
                 </View>
                 {isActive ? (
-                  <View style={styles.checkCircle}>
+                  <Pop trigger={isActive} from={0.4} style={styles.checkCircle}>
                     <Ionicons name="checkmark" size={16} color="#FFF" />
-                  </View>
+                  </Pop>
                 ) : (
                   <View
                     style={{
@@ -127,7 +131,8 @@ export default function Language({ navigation }: any) {
                     }}
                   />
                 )}
-              </TouchableOpacity>
+              </Press>
+              </Enter>
             );
           })}
         </View>

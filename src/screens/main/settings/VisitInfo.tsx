@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, ImageBackground,
+  StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useAppTheme } from '../../../context/ThemeContext';
 import { useAppContext } from '../../../context/AppContext';
 import { THEMES } from '../../../constants/themes';
+import { Enter, Reveal, RevealScrollView, HeroBackdrop, Press, Pop, Breathe } from '../../../features/motion';
 
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return {
@@ -146,60 +147,58 @@ export default function VisitInfo({ navigation }: any) {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }}>
+      <RevealScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }}>
 
         {/* ── Hero Header ── */}
-        <ImageBackground
-          source={require('../../../assets/Signin.jpg')}
-          style={{ paddingBottom: 8 }}
-          imageStyle={{ opacity: 0.12, resizeMode: 'cover' }}
-        >
+        <HeroBackdrop source={require('../../../assets/Signin.jpg')} style={{ paddingBottom: 8 }} imageOpacity={0.12}>
           <LinearGradient
             colors={['rgba(255,252,248,0.95)', 'rgba(255,252,248,0.85)']}
             style={StyleSheet.absoluteFill}
           />
-          <View style={s.header}>
-            <TouchableOpacity onPress={() => navigation?.goBack()} style={s.backBtn} activeOpacity={0.7}>
+          <Enter from="top" distance={14} delay={80} style={s.header}>
+            <Press onPress={() => navigation?.goBack()} style={s.backBtn} activeOpacity={0.7}>
               <Ionicons name="arrow-back" size={20} color={C.ink} />
-            </TouchableOpacity>
+            </Press>
             <Text style={s.pageTitle}>Visit Info</Text>
             <View style={{ width: 40 }} />
-          </View>
-          <View style={s.heroContent}>
+          </Enter>
+          <Enter from="left" delay={220} style={s.heroContent}>
             <Text style={s.heroEyebrow}>PLAN YOUR VISIT</Text>
             <Text style={[s.heroTitle, { fontSize: 34 * fontScale }]}>
               Hours &{'\n'}Admission
             </Text>
             {/* Live open/closed pill */}
-            <View style={[s.statusPill, {
+            <Pop delay={650} style={[s.statusPill, {
               backgroundColor: isOpenNow ? 'rgba(46,204,113,0.12)' : 'rgba(231,76,60,0.1)',
               borderWidth: 1,
               borderColor: isOpenNow ? 'rgba(46,204,113,0.3)' : 'rgba(231,76,60,0.25)',
             }]}>
-              <View style={[s.statusDot, { backgroundColor: isOpenNow ? C.teal : C.crimson }]} />
+              <Breathe amount={0.35} duration={900} active={isOpenNow}>
+                <View style={[s.statusDot, { backgroundColor: isOpenNow ? C.teal : C.crimson }]} />
+              </Breathe>
               <Text style={[s.statusText, { color: isOpenNow ? C.teal : C.crimson }]}>
                 {isOpenNow ? 'Open Now · Closes at 5:00 PM' : 'Closed · Opens at 8:00 AM'}
               </Text>
-            </View>
-          </View>
-        </ImageBackground>
+            </Pop>
+          </Enter>
+        </HeroBackdrop>
 
         {/* ══════════════════════════════════════════════════
             OPENING HOURS
         ══════════════════════════════════════════════════ */}
-        <View style={s.section}>
+        <Reveal index={0} style={s.section}>
           <View style={s.sectionHead}>
-            <View style={[s.sectionIcon, { backgroundColor: C.goldSoft }]}>
+            <Pop delay={200} style={[s.sectionIcon, { backgroundColor: C.goldSoft }]}>
               <Ionicons name="time-outline" size={18} color={C.gold} />
-            </View>
+            </Pop>
             <Text style={s.sectionTitle}>OPENING HOURS</Text>
             <View style={s.sectionLine} />
           </View>
 
           <View style={s.hoursCard}>
             {HOURS.map((row, idx) => (
+              <Reveal key={row.day} index={idx} from="right" distance={18}>
               <View
-                key={row.day}
                 style={[
                   s.hoursRow,
                   idx === HOURS.length - 1 && s.hoursRowLast,
@@ -210,55 +209,65 @@ export default function VisitInfo({ navigation }: any) {
                   <Text style={[s.hoursDayText, row.isToday && s.hoursDayToday, { fontSize: 14 * fontScale }]}>
                     {row.day}
                   </Text>
-                  {row.isToday && <Text style={s.todayBadge}>TODAY</Text>}
+                  {row.isToday && (
+                    <Breathe amount={0.08}>
+                      <Text style={s.todayBadge}>TODAY</Text>
+                    </Breathe>
+                  )}
                 </View>
                 <Text style={[s.hoursTimeText, row.isToday && s.hoursTimeToday, { fontSize: 13 * fontScale }]}>
                   {row.open} – {row.close}
                 </Text>
               </View>
+              </Reveal>
             ))}
           </View>
-        </View>
+        </Reveal>
 
         {/* ══════════════════════════════════════════════════
             ADMISSION FEES
         ══════════════════════════════════════════════════ */}
-        <View style={s.section}>
+        <Reveal style={s.section}>
           <View style={s.sectionHead}>
-            <View style={[s.sectionIcon, { backgroundColor: 'rgba(46,204,113,0.1)' }]}>
+            <Pop delay={200} style={[s.sectionIcon, { backgroundColor: 'rgba(46,204,113,0.1)' }]}>
               <Ionicons name="ticket-outline" size={18} color={C.teal} />
-            </View>
+            </Pop>
             <Text style={s.sectionTitle}>ADMISSION</Text>
             <View style={s.sectionLine} />
           </View>
 
           <View style={s.admissionGrid}>
-            {ADMISSION.map(item => (
-              <View key={item.label} style={s.admissionCard}>
-                <View style={s.admissionIcon}>
-                  <Ionicons name={item.icon as any} size={20} color={C.gold} />
+            {ADMISSION.map((item, i) => (
+              <Reveal key={item.label} index={i} from="zoom" style={{ flex: 1, minWidth: '45%' }}>
+                <View style={[s.admissionCard, { flex: 0, minWidth: 0 }]}>
+                  <Pop delay={250 + i * 90} style={s.admissionIcon}>
+                    <Ionicons name={item.icon as any} size={20} color={C.gold} />
+                  </Pop>
+                  <Text style={[s.admissionLabel, { fontSize: 11 * fontScale }]}>{item.label}</Text>
+                  <Text style={[s.admissionFee, { fontSize: 18 * fontScale }]}>{item.fee}</Text>
                 </View>
-                <Text style={[s.admissionLabel, { fontSize: 11 * fontScale }]}>{item.label}</Text>
-                <Text style={[s.admissionFee, { fontSize: 18 * fontScale }]}>{item.fee}</Text>
-              </View>
+              </Reveal>
             ))}
           </View>
-        </View>
+        </Reveal>
 
         {/* ══════════════════════════════════════════════════
             VISITOR RULES
         ══════════════════════════════════════════════════ */}
         <View style={s.section}>
+          <Reveal from="left" distance={18}>
           <View style={s.sectionHead}>
-            <View style={[s.sectionIcon, { backgroundColor: 'rgba(231,76,60,0.08)' }]}>
+            <Pop delay={200} style={[s.sectionIcon, { backgroundColor: 'rgba(231,76,60,0.08)' }]}>
               <Ionicons name="shield-checkmark-outline" size={18} color={C.crimson} />
-            </View>
+            </Pop>
             <Text style={s.sectionTitle}>VISITOR GUIDELINES</Text>
             <View style={s.sectionLine} />
           </View>
+          </Reveal>
 
-          {RULES.map(rule => (
-            <View key={rule.title} style={s.ruleCard}>
+          {RULES.map((rule, i) => (
+            <Reveal key={rule.title} index={i % 3} from="right" distance={26}>
+            <View style={s.ruleCard}>
               <View style={[s.ruleIconBox, { backgroundColor: `${rule.color}18` }]}>
                 <Ionicons name={rule.icon as any} size={20} color={rule.color} />
               </View>
@@ -267,26 +276,31 @@ export default function VisitInfo({ navigation }: any) {
                 <Text style={[s.ruleBody, { fontSize: 12 * fontScale }]}>{rule.body}</Text>
               </View>
             </View>
+            </Reveal>
           ))}
         </View>
 
         {/* ── Notice banner ── */}
+        <Reveal from="zoom">
         <View style={s.noticeBanner}>
           <Ionicons name="information-circle-outline" size={20} color={C.gold} style={{ marginTop: 1 }} />
           <Text style={[s.noticeText, { fontSize: 12 * fontScale }]}>
             Hours and guidelines are subject to change during feast days, special liturgical celebrations, and Holy Week. Please check with shrine staff for updates.
           </Text>
         </View>
+        </Reveal>
 
         {/* ── Footer ── */}
+        <Reveal from="fade">
         <View style={s.footer}>
           <Text style={s.footerText}>
             National Shrine of Our Lady of Sorrows{'\n'}
             Tayabas, Quezon Province, Philippines
           </Text>
         </View>
+        </Reveal>
 
-      </ScrollView>
+      </RevealScrollView>
     </SafeAreaView>
   );
 }

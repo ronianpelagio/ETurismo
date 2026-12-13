@@ -58,6 +58,7 @@
     "android",
     "ios",
     "admin",
-    "supabase/functions"
+    "supabase/functions",
+    "update animations"
   ]
 }

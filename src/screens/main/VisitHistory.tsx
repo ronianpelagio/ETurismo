@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, Image,
-  StyleSheet, Alert, ImageBackground, RefreshControl,
+  StyleSheet, Alert, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +14,7 @@ import { useAppContext } from '../../context/AppContext';
 import { THEMES } from '../../constants/themes';
 import { getVisitHistory, clearVisitHistory, VisitEntry } from '../../utils/storage';
 import EmptyState from '../../components/EmptyState';
+import { Enter, Reveal, RevealScrollView, HeroBackdrop, Press, Pop, Shimmer } from '../../features/motion';
 
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return {
@@ -146,16 +147,21 @@ export default function VisitHistory({ navigation }: any) {
     emptySub:       { fontSize: 13, color: C.inkDim, textAlign: 'center', lineHeight: 20 },
     clearBtn:       { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(231,76,60,0.08)', borderWidth: 1, borderColor: 'rgba(231,76,60,0.25)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 50 },
     clearBtnText:   { fontSize: 12, fontWeight: '700', color: C.crimson },
+    skelCard:       { marginHorizontal: 20, marginBottom: 10, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, overflow: 'hidden', flexDirection: 'row' },
+    skelImg:        { width: 80, height: 80, backgroundColor: C.deep },
+    skelBody:       { flex: 1, padding: 12, gap: 8, justifyContent: 'center' },
+    skelLine:       { height: 10, borderRadius: 5, backgroundColor: C.deep },
   });
 
   const groups = groupByDay(history);
+  let entryCounter = 0;
 
   const uniqueCategories = new Set(history.map(e => e.category)).size;
 
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }} refreshControl={
+      <RevealScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 50 }} refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={handleRefresh}
@@ -165,64 +171,74 @@ export default function VisitHistory({ navigation }: any) {
       }>
 
         {/* ── Hero header ── */}
-        <ImageBackground
-          source={require('../../assets/Signin.jpg')}
-          style={{ paddingBottom: 8 }}
-          imageStyle={{ opacity: 0.1, resizeMode: 'cover' }}
-        >
+        <HeroBackdrop source={require('../../assets/Signin.jpg')} style={{ paddingBottom: 8 }} imageOpacity={0.1}>
           <LinearGradient
             colors={['rgba(255,252,248,0.95)', 'rgba(255,252,248,0.85)']}
             style={StyleSheet.absoluteFill}
           />
-          <View style={s.header}>
-            <TouchableOpacity onPress={handleBack} style={s.backBtn} activeOpacity={0.7}>
+          <Enter from="top" distance={14} delay={80} style={s.header}>
+            <Press onPress={handleBack} style={s.backBtn} activeOpacity={0.7}>
               <Ionicons name="arrow-back" size={20} color={C.ink} />
-            </TouchableOpacity>
+            </Press>
             <Text style={s.pageTitle}>Visit History</Text>
             {history.length > 0 ? (
-              <TouchableOpacity onPress={handleClear} style={s.clearBtn} activeOpacity={0.7}>
+              <Press onPress={handleClear} style={s.clearBtn} activeOpacity={0.7}>
                 <Ionicons name="trash-outline" size={14} color={C.crimson} />
                 <Text style={s.clearBtnText}>Clear</Text>
-              </TouchableOpacity>
+              </Press>
             ) : (
               <View style={{ width: 60 }} />
             )}
-          </View>
-          <View style={s.heroContent}>
+          </Enter>
+          <Enter from="left" delay={220} style={s.heroContent}>
             <Text style={s.heroEyebrow}>ACTIVITY</Text>
             <Text style={[s.heroTitle, { fontSize: 32 * fontScale }]}>Your{'\n'}Visits</Text>
             {history.length > 0 && (
               <View style={s.statsRow}>
-                <View style={s.statPill}>
+                <Pop delay={600} style={s.statPill}>
                   <Ionicons name="footsteps-outline" size={12} color={C.gold} />
                   <Text style={s.statPillText}>{history.length} artifact{history.length !== 1 ? 's' : ''} visited</Text>
-                </View>
-                <View style={s.statPill}>
+                </Pop>
+                <Pop delay={720} style={s.statPill}>
                   <Ionicons name="grid-outline" size={12} color={C.gold} />
                   <Text style={s.statPillText}>{uniqueCategories} categor{uniqueCategories !== 1 ? 'ies' : 'y'}</Text>
-                </View>
+                </Pop>
               </View>
             )}
-          </View>
-        </ImageBackground>
+          </Enter>
+        </HeroBackdrop>
 
         {/* ── Content ── */}
         {loading ? (
-          <View style={s.emptyWrap}>
-            <Text style={{ color: C.inkDim, fontSize: 13 }}>Loading…</Text>
+          <View style={{ paddingTop: 24 }}>
+            {[0, 1, 2, 3].map(i => (
+              <Shimmer key={i} style={s.skelCard}>
+                <View style={s.skelImg} />
+                <View style={s.skelBody}>
+                  <View style={[s.skelLine, { width: 60 }]} />
+                  <View style={[s.skelLine, { width: '80%' }]} />
+                  <View style={[s.skelLine, { width: '50%' }]} />
+                </View>
+              </Shimmer>
+            ))}
           </View>
         ) : history.length === 0 ? (
-          <EmptyState
-            icon="time-outline"
-            title="No visits yet"
-            description="Open any artifact from the Home screen or QR Scanner — your visits will appear here."
-          />
+          <Enter from="zoom" delay={150}>
+            <EmptyState
+              icon="time-outline"
+              title="No visits yet"
+              description="Open any artifact from the Home screen or QR Scanner — your visits will appear here."
+            />
+          </Enter>
         ) : (
           groups.map(group => (
             <View key={group.label}>
-              <Text style={s.dayLabel}>{group.label.toUpperCase()}</Text>
+              <Reveal from="left" distance={18}>
+                <Text style={s.dayLabel}>{group.label.toUpperCase()}</Text>
+              </Reveal>
               {group.items.map((entry, idx) => (
-                <View key={`${entry.artifactId}-${idx}`} style={s.card}>
+                <Reveal key={`${entry.artifactId}-${idx}`} index={entryCounter++} from="right" distance={26}>
+                <View style={s.card}>
                   {entry.image_url ? (
                     <Image source={{ uri: entry.image_url }} style={s.cardImage} resizeMode="cover" />
                   ) : (
@@ -245,11 +261,12 @@ export default function VisitHistory({ navigation }: any) {
                     </View>
                   </View>
                 </View>
+                </Reveal>
               ))}
             </View>
           ))
         )}
-      </ScrollView>
+      </RevealScrollView>
     </SafeAreaView>
   );
 }

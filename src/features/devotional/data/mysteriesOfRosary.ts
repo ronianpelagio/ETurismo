@@ -1,6 +1,7 @@
 export type RosaryDecade = {
   number: number;
   mystery: string;
+  image: number;
   scripture: string;
   scriptureRef: string;
   reflection: string;
@@ -17,6 +18,8 @@ export type RosarySet = {
   decades: RosaryDecade[];
 };
 
+export const ROSARY_COVER = require('../../../assets/Rosary/rosary-cover.png');
+
 export const ROSARY_SETS: RosarySet[] = [
   {
     id: 'joyful',
@@ -28,6 +31,7 @@ export const ROSARY_SETS: RosarySet[] = [
     decades: [
       {
         number: 1,
+        image: require('../../../assets/Rosary/joyful-1-annunciation.png'),
         mystery: 'The Annunciation',
         scripture:
           '"Behold, you will conceive in your womb and bear a son, and you shall call his name Jesus."',
@@ -38,6 +42,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 2,
+        image: require('../../../assets/Rosary/joyful-2-visitation.png'),
         mystery: 'The Visitation',
         scripture:
           '"When Elizabeth heard the greeting of Mary, the baby leaped in her womb."',
@@ -48,6 +53,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 3,
+        image: require('../../../assets/Rosary/joyful-3-nativity.png'),
         mystery: 'The Nativity',
         scripture:
           '"She gave birth to her firstborn son and wrapped him in swaddling cloths."',
@@ -58,6 +64,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 4,
+        image: require('../../../assets/Rosary/joyful-4-presentation.png'),
         mystery: 'The Presentation in the Temple',
         scripture:
           '"He took him up in his arms and blessed God and said, "Lord, now let your servant depart in peace."',
@@ -68,6 +75,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 5,
+        image: require('../../../assets/Rosary/joyful-5-finding-in-temple.png'),
         mystery: 'The Finding of Jesus in the Temple',
         scripture:
           '"Did you not know that I must be in my Father\'s house?"',
@@ -88,6 +96,7 @@ export const ROSARY_SETS: RosarySet[] = [
     decades: [
       {
         number: 1,
+        image: require('../../../assets/Rosary/luminous-1-baptism.png'),
         mystery: 'The Baptism of Jesus in the Jordan',
         scripture:
           '"You are my beloved Son; with you I am well pleased."',
@@ -98,6 +107,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 2,
+        image: require('../../../assets/Rosary/luminous-2-wedding-at-cana.png'),
         mystery: 'The Wedding at Cana',
         scripture:
           '"Do whatever he tells you."',
@@ -108,6 +118,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 3,
+        image: require('../../../assets/Rosary/luminous-3-proclamation.png'),
         mystery: 'The Proclamation of the Kingdom of God',
         scripture:
           '"The time is fulfilled, and the kingdom of God is at hand; repent and believe in the gospel."',
@@ -118,6 +129,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 4,
+        image: require('../../../assets/Rosary/luminous-4-transfiguration.png'),
         mystery: 'The Transfiguration',
         scripture:
           '"His face shone like the sun, and his garments became white as light."',
@@ -128,6 +140,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 5,
+        image: require('../../../assets/Rosary/luminous-5-eucharist.png'),
         mystery: 'The Institution of the Eucharist',
         scripture:
           '"This is my body, which is given for you. Do this in remembrance of me."',
@@ -148,6 +161,7 @@ export const ROSARY_SETS: RosarySet[] = [
     decades: [
       {
         number: 1,
+        image: require('../../../assets/Rosary/sorrowful-1-agony.png'),
         mystery: 'The Agony in the Garden',
         scripture:
           '"Father, if you are willing, remove this cup from me. Nevertheless, not my will, but yours, be done."',
@@ -158,6 +172,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 2,
+        image: require('../../../assets/Rosary/sorrowful-2-scourging.png'),
         mystery: 'The Scourging at the Pillar',
         scripture:
           '"By his wounds we are healed."',
@@ -168,6 +183,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 3,
+        image: require('../../../assets/Rosary/sorrowful-3-crowning-with-thorns.png'),
         mystery: 'The Crowning with Thorns',
         scripture:
           '"And they stripped him and put a scarlet robe on him, and twisting together a crown of thorns, they put it on his head."',
@@ -178,6 +194,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 4,
+        image: require('../../../assets/Rosary/sorrowful-4-carrying-the-cross.png'),
         mystery: 'Jesus carries the cross',
         scripture:
           '"If anyone would come after me, let him deny himself and take up his cross and follow me."',
@@ -188,6 +205,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 5,
+        image: require('../../../assets/Rosary/sorrowful-5-crucifixion.png'),
         mystery: 'The Crucifixion and Death of Jesus',
         scripture:
           '"Father, into your hands I commit my spirit."',
@@ -208,6 +226,7 @@ export const ROSARY_SETS: RosarySet[] = [
     decades: [
       {
         number: 1,
+        image: require('../../../assets/Rosary/glorious-1-resurrection.png'),
         mystery: 'The Resurrection',
         scripture:
           '"He is not here, for he has risen, as he said."',
@@ -218,6 +237,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 2,
+        image: require('../../../assets/Rosary/glorious-2-ascension.png'),
         mystery: 'The Ascension',
         scripture:
           '"He was lifted up, and a cloud took him out of their sight."',
@@ -228,6 +248,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 3,
+        image: require('../../../assets/Rosary/glorious-3-holy-spirit.png'),
         mystery: 'The Descent of the Holy Spirit',
         scripture:
           '"They were all filled with the Holy Spirit and began to speak in other tongues."',
@@ -238,6 +259,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 4,
+        image: require('../../../assets/Rosary/glorious-4-assumption.png'),
         mystery: 'The Assumption of Mary',
         scripture:
           '"You are the glory of Jerusalem, you are the great boast of Israel, you are the great pride of our people."',
@@ -248,6 +270,7 @@ export const ROSARY_SETS: RosarySet[] = [
       },
       {
         number: 5,
+        image: require('../../../assets/Rosary/glorious-5-coronation.png'),
         mystery: 'The Coronation of Mary as Queen of Heaven',
         scripture:
           '"A great sign appeared in heaven: a woman clothed with the sun, with the moon under her feet, and on her head a crown of twelve stars."',

@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  Animated,
+  Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAppTheme } from '../../context/ThemeContext';
 import { THEMES } from '../../constants/themes';
 import StationsOfTheCross from './StationsOfTheCross';
@@ -24,24 +27,51 @@ function buildC(t: typeof THEMES[keyof typeof THEMES]) {
     inkDim: t.inkDim,
     gold: t.gold,
     goldSoft: t.goldSoft,
+    goldGlow: t.goldGlow,
     border: t.border,
     borderGold: t.borderGold,
+    crimson: t.crimson,
     deep: t.deep,
   };
 }
 
 type DevotionalScreen = 'hub' | 'stations' | 'rosary';
 
+// Shared devotional ornament — a small gold cross used as a divider motif
+function Ornament({ color = '#D4B567' }: { color?: string }) {
+  return (
+    <View style={st.ornamentRow}>
+      <View style={[st.ornamentRule, { backgroundColor: C.borderGold }]} />
+      <Text style={[st.ornamentGlyph, { color }]}>✝</Text>
+      <View style={[st.ornamentRule, { backgroundColor: C.borderGold }]} />
+    </View>
+  );
+}
+
+// Shared section label — mirrors the labeled sections inside the detail sheets
+function SectionLabel({ label, color }: { label: string; color: string }) {
+  return (
+    <View style={st.sectionLabelRow}>
+      <View style={[st.sectionDot, { backgroundColor: color }]} />
+      <Text style={[st.sectionLabel, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+const HUB_HERO = require('../../assets/covers/glorious-cover.png');
+
 const DEVOTIONALS = [
   {
     id: 'stations' as const,
     title: 'Stations of the Cross',
-    subtitle: 'Walk the Via Dolorosa with Christ through 14 stations of reflection and prayer.',
+    subtitle:
+      'Walk the Via Dolorosa with Christ through 14 stations of reflection and prayer.',
     icon: 'git-network-outline' as const,
     color: '#8B1A2F',
     colorLight: 'rgba(139,26,47,0.1)',
     colorBorder: 'rgba(139,26,47,0.25)',
-    stations: '14 Stations',
+    cover: require('../../assets/stations/stations-cover.png'),
+    stats: '14 Stations',
     tradition: 'Lenten Devotion',
   },
   {
@@ -49,17 +79,98 @@ const DEVOTIONALS = [
     title: 'Mysteries of the Rosary',
     subtitle: 'Meditate on the life of Christ through 20 mysteries across 4 sets.',
     icon: 'ellipse-outline' as const,
-    color: '#D4B567',
-    colorLight: 'rgba(212,181,103,0.1)',
-    colorBorder: 'rgba(212,181,103,0.25)',
-    stations: '4 Sets · 20 Mysteries',
+    color: '#B08A2E',
+    colorLight: 'rgba(176,138,46,0.1)',
+    colorBorder: 'rgba(176,138,46,0.25)',
+    cover: require('../../assets/Rosary/rosary-cover.png'),
+    stats: '4 Sets · 20 Mysteries',
     tradition: 'Marian Devotion',
   },
 ];
 
-export default function DevotionalHub({ onBack, initialScreen }: { onBack: () => void; initialScreen?: DevotionalScreen }) {
+// ── Devotional Card ────────────────────────────────────────────────────────────
+function DevotionalCard({
+  item,
+  onPress,
+}: {
+  item: typeof DEVOTIONALS[number];
+  onPress: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  return (
+    <TouchableOpacity
+      activeOpacity={1}
+      onPress={onPress}
+      onPressIn={() =>
+        Animated.spring(scale, { toValue: 0.98, useNativeDriver: true, tension: 300, friction: 10 }).start()
+      }
+      onPressOut={() =>
+        Animated.spring(scale, { toValue: 1, useNativeDriver: true, tension: 300, friction: 10 }).start()
+      }
+      accessibilityRole="button"
+      accessibilityLabel={item.title}
+    >
+      <Animated.View
+        style={[
+          st.card,
+          { backgroundColor: C.raised, borderColor: C.border, transform: [{ scale }] },
+        ]}
+      >
+        {/* Cover */}
+        <View>
+          <Image source={item.cover} style={st.cardCover} resizeMode="cover" />
+          <LinearGradient
+            colors={['rgba(10,5,3,0.1)', 'rgba(10,5,3,0.8)']}
+            locations={[0.35, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={st.cardCoverOverlay}>
+            <View style={st.cardIconChip}>
+              <Ionicons name={item.icon} size={18} color="#fff" />
+            </View>
+            <Text style={st.cardTitle}>{item.title}</Text>
+            <View style={st.cardCoverPills}>
+              <View style={[st.cardPillDark, { borderColor: item.color }]}>
+                <Ionicons name="layers-outline" size={10} color="#fff" />
+                <Text style={st.cardPillDarkText}>{item.stats}</Text>
+              </View>
+              <View style={[st.cardPillDark, { borderColor: item.color }]}>
+                <Ionicons name="ribbon-outline" size={10} color="#fff" />
+                <Text style={st.cardPillDarkText}>{item.tradition}</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Body */}
+        <View style={st.cardBody}>
+          <Text style={[st.cardSubtitle, { color: C.inkMid }]}>{item.subtitle}</Text>
+          <View style={st.cardOpenRow}>
+            <View style={[st.cardOpenChip, { backgroundColor: item.colorLight, borderColor: item.colorBorder }]}>
+              <Ionicons name="book-outline" size={12} color={item.color} />
+              <Text style={[st.cardOpenText, { color: item.color }]}>OPEN GUIDE</Text>
+            </View>
+            <View style={[st.cardArrow, { backgroundColor: item.color }]}>
+              <Ionicons name="chevron-forward" size={14} color="#fff" />
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
+
+// ── Main Screen ────────────────────────────────────────────────────────────────
+export default function DevotionalHub({
+  onBack,
+  initialScreen,
+}: {
+  onBack: () => void;
+  initialScreen?: DevotionalScreen;
+}) {
   const { theme } = useAppTheme();
-  const C = buildC(theme);
+  C = buildC(theme);
   const insets = useSafeAreaInsets();
   const [screen, setScreen] = useState<DevotionalScreen>(initialScreen ?? 'hub');
 
@@ -84,24 +195,37 @@ export default function DevotionalHub({ onBack, initialScreen }: { onBack: () =>
           <Text style={[st.eyebrow, { color: C.gold }]}>SACRED HERITAGE</Text>
           <Text style={[st.headerTitle, { color: C.ink }]}>Devotional Guide</Text>
         </View>
+        <View style={[st.guidesPill, { backgroundColor: C.goldSoft, borderColor: C.borderGold }]}>
+          <Ionicons name="library-outline" size={11} color={C.gold} />
+          <Text style={[st.guidesPillText, { color: C.gold }]}>2 GUIDES</Text>
+        </View>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[st.scroll, { paddingBottom: insets.bottom + 100 }]}
       >
-        {/* Intro */}
-        <View style={st.intro}>
-          <View
-            style={[
-              st.introIconWrap,
-              { backgroundColor: 'rgba(212,181,103,0.1)', borderColor: 'rgba(212,181,103,0.25)' },
-            ]}
-          >
-            <Ionicons name="flower-outline" size={26} color={C.gold} />
+        {/* Hero banner */}
+        <View style={st.heroBlock}>
+          <View style={[st.heroCard, { borderColor: C.border }]}>
+            <Image source={HUB_HERO} style={st.heroArt} resizeMode="cover" />
+            <LinearGradient
+              colors={['rgba(10,5,3,0.1)', 'rgba(10,5,3,0.82)']}
+              locations={[0.3, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={st.heroOverlay}>
+              <View style={st.heroIcon}>
+                <Ionicons name="flower-outline" size={18} color="#E8C46A" />
+              </View>
+              <Text style={st.heroTitle}>Pray &amp; Reflect</Text>
+              <Text style={st.heroSubtitle}>Two great Catholic devotions for your visit</Text>
+            </View>
           </View>
-          <Text style={[st.introTitle, { color: C.ink }]}>Pray &amp; Reflect</Text>
-          <Text style={[st.introBody, { color: C.inkMid }]}>
+
+          <Ornament />
+
+          <Text style={[st.heroBody, { color: C.inkMid }]}>
             Enrich your visit with these two great Catholic devotional practices. Walk the
             Stations of the Cross or meditate on the Mysteries of the Rosary — each one
             a path deeper into the life of Christ.
@@ -109,67 +233,30 @@ export default function DevotionalHub({ onBack, initialScreen }: { onBack: () =>
         </View>
 
         {/* Cards */}
-        {DEVOTIONALS.map(item => (
-          <TouchableOpacity
-            key={item.id}
-            style={[st.card, { backgroundColor: C.surface, borderColor: C.border }]}
-            onPress={() => setScreen(item.id)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={item.title}
-          >
-            {/* Icon area */}
-            <View
-              style={[
-                st.cardIcon,
-                { backgroundColor: item.colorLight, borderColor: item.colorBorder },
-              ]}
-            >
-              <Ionicons name={item.icon} size={28} color={item.color} />
-            </View>
-
-            {/* Text */}
-            <View style={st.cardContent}>
-              <View style={st.cardTopRow}>
-                <Text style={[st.cardTitle, { color: C.ink }]}>{item.title}</Text>
-                <Ionicons name="chevron-forward" size={18} color={C.inkDim} />
-              </View>
-              <Text style={[st.cardSubtitle, { color: C.inkMid }]}>{item.subtitle}</Text>
-              <View style={st.cardPillRow}>
-                <View
-                  style={[
-                    st.cardPill,
-                    { backgroundColor: item.colorLight, borderColor: item.colorBorder },
-                  ]}
-                >
-                  <Ionicons name="layers-outline" size={10} color={item.color} />
-                  <Text style={[st.cardPillText, { color: item.color }]}>{item.stations}</Text>
-                </View>
-                <View
-                  style={[
-                    st.cardPill,
-                    { backgroundColor: item.colorLight, borderColor: item.colorBorder },
-                  ]}
-                >
-                  <Ionicons name="ribbon-outline" size={10} color={item.color} />
-                  <Text style={[st.cardPillText, { color: item.color }]}>{item.tradition}</Text>
-                </View>
-              </View>
-            </View>
-          </TouchableOpacity>
-        ))}
+        <SectionLabel label="CHOOSE A DEVOTION" color="#B08A2E" />
+        <View style={st.cardsWrap}>
+          {DEVOTIONALS.map(item => (
+            <DevotionalCard key={item.id} item={item} onPress={() => setScreen(item.id)} />
+          ))}
+        </View>
 
         {/* Quick note */}
-        <View style={[st.noteCard, { backgroundColor: C.surface, borderColor: C.border }]}>
-          <Ionicons name="information-circle-outline" size={16} color={C.inkDim} />
+        <View style={[st.noteCard, { backgroundColor: C.goldSoft, borderColor: C.borderGold }]}>
+          <View style={st.noteIcon}>
+            <Ionicons name="information-circle-outline" size={16} color={C.gold} />
+          </View>
           <Text style={[st.noteText, { color: C.inkMid }]}>
-            These devotionals are offline-available and do not require an internet connection.
+            These devotionals are designed to be used in a self-guided manner. You can pause,
+            reflect, and pray at your own pace. For a more immersive experience, consider using
+            headphones or a quiet space.
           </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+let C = buildC(THEMES.light);
 
 const st = StyleSheet.create({
   root: { flex: 1 },
@@ -204,78 +291,48 @@ const st = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 4,
   },
-  intro: {
+  heroBlock: {
+    paddingTop: 16,
+    paddingBottom: 6,
+    gap: 16,
+  },
+  ornamentRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 4,
-    paddingTop: 20,
-    paddingBottom: 24,
     gap: 10,
+    alignSelf: 'center',
+    marginTop: 2,
   },
-  introIconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+  ornamentRule: {
+    width: 34,
+    height: 1,
+    borderRadius: 1,
+  },
+  ornamentGlyph: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
+  sectionLabelRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+    gap: 7,
+    marginTop: 6,
     marginBottom: 4,
+    paddingHorizontal: 2,
   },
-  introTitle: {
-    fontSize: 20,
+  sectionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  sectionLabel: {
+    fontSize: 9,
     fontWeight: '900',
-    letterSpacing: -0.4,
-    textAlign: 'center',
+    letterSpacing: 2.5,
   },
-  introBody: {
-    fontSize: 13.5,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 14,
-    padding: 18,
-    gap: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  cardIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  cardContent: {
-    gap: 6,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-    flex: 1,
-  },
-  cardSubtitle: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  cardPillRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-    flexWrap: 'wrap',
-  },
-  cardPill: {
+  cardsWrap: {},
+  guidesPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -284,18 +341,165 @@ const st = StyleSheet.create({
     borderRadius: 50,
     borderWidth: 1,
   },
-  cardPillText: {
-    fontSize: 10.5,
+  guidesPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  heroCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  heroArt: {
+    width: '100%',
+    height: 190,
+  },
+  heroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 16,
+    gap: 5,
+  },
+  heroIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(212,181,103,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 3,
+  },
+  heroTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+    color: '#fff',
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.8)',
+    letterSpacing: 0.3,
+  },
+  heroBody: {
+    fontSize: 13.5,
+    lineHeight: 21,
+    textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  cardCover: {
+    width: '100%',
+    height: 150,
+  },
+  cardCoverOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 14,
+    gap: 7,
+  },
+  cardIconChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(10,5,3,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+    color: '#fff',
+  },
+  cardCoverPills: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  cardPillDark: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 50,
+    borderWidth: 1,
+    backgroundColor: 'rgba(10,5,3,0.45)',
+  },
+  cardPillDarkText: {
+    fontSize: 10,
     fontWeight: '700',
+    color: '#fff',
+  },
+  cardBody: {
+    padding: 14,
+    gap: 12,
+  },
+  cardSubtitle: {
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  cardOpenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardOpenChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 50,
+    borderWidth: 1,
+  },
+  cardOpenText: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+  },
+  cardArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   noteCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     marginTop: 4,
+  },
+  noteIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(212,181,103,0.12)',
+    flexShrink: 0,
   },
   noteText: {
     flex: 1,

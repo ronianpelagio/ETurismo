@@ -9,16 +9,32 @@ import {
   Modal,
   Animated,
   Dimensions,
-  Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAppTheme } from '../../context/ThemeContext';
 import { THEMES } from '../../constants/themes';
-import { STATIONS_OF_THE_CROSS, type Station } from '../../features/devotional/data/stationsOfTheCross';
+import {
+  STATIONS_OF_THE_CROSS,
+  STATIONS_COVER,
+  type Station,
+} from '../../features/devotional/data/stationsOfTheCross';
 
-const { height: H } = Dimensions.get('window');
+const { height: H, width: W } = Dimensions.get('window');
+
+// Shared devotional ornament — a small cross used as a divider motif
+function Ornament({ color = ACCENT }: { color?: string }) {
+  return (
+    <View style={st.ornamentRow}>
+      <View style={[st.ornamentRule, { backgroundColor: C.border }]} />
+      <Text style={[st.ornamentGlyph, { color }]}>✝</Text>
+      <View style={[st.ornamentRule, { backgroundColor: C.border }]} />
+    </View>
+  );
+}
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
@@ -60,9 +76,13 @@ function StationModal({
   const insets = useSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(H)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const heroAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!station) return;
+    slideAnim.setValue(H);
+    fadeAnim.setValue(0);
+    heroAnim.setValue(0);
     Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: 0,
@@ -73,6 +93,11 @@ function StationModal({
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration: 280,
+        useNativeDriver: true,
+      }),
+      Animated.timing(heroAnim, {
+        toValue: 1,
+        duration: 600,
         useNativeDriver: true,
       }),
     ]).start();
@@ -105,7 +130,7 @@ function StationModal({
     >
       {/* Backdrop */}
       <Animated.View
-        style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,5,3,0.75)', opacity: fadeAnim }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,5,3,0.78)', opacity: fadeAnim }]}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={dismiss} activeOpacity={1} />
       </Animated.View>
@@ -117,22 +142,30 @@ function StationModal({
           {
             backgroundColor: C.bg,
             transform: [{ translateY: slideAnim }],
-            paddingBottom: insets.bottom + 16,
+            paddingBottom: insets.bottom + 12,
           },
         ]}
       >
-        {/* Header band */}
-        <View style={[ms.headerBand, { borderBottomColor: C.border }]}>
-          <View style={ms.handle} />
-          <View style={ms.headerRow}>
+        {/* Hero artwork with gradient fade into the sheet */}
+        <View>
+          <Animated.Image
+            source={station.image}
+            style={[ms.heroImage, { opacity: heroAnim, backgroundColor: C.deep }]}
+            resizeMode="contain"
+          />
+          <LinearGradient
+            colors={['rgba(10,5,3,0.35)', C.bg]}
+            locations={[0.35, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={ms.heroTopRow}>
             <View style={[ms.stationBadge, { backgroundColor: ACCENT }]}>
-              <Text style={ms.stationBadgeText}>STATION {station.number}</Text>
+              <Text style={ms.stationBadgeText}>STATION {station.number} OF 14</Text>
             </View>
             <TouchableOpacity onPress={dismiss} style={ms.closeBtn} activeOpacity={0.8}>
-              <Ionicons name="close" size={18} color={C.inkMid} />
+              <Ionicons name="close" size={18} color="#fff" />
             </TouchableOpacity>
           </View>
-          <Text style={[ms.title, { color: C.ink }]}>{station.title}</Text>
         </View>
 
         <ScrollView
@@ -140,9 +173,17 @@ function StationModal({
           contentContainerStyle={ms.body}
           bounces={false}
         >
+          {/* Title */}
+          <Text style={ms.crossGlyph}>✝</Text>
+          <Text style={[ms.title, { color: C.ink }]}>{station.title}</Text>
+          <View style={[ms.titleRule, { backgroundColor: C.border }]} />
+
           {/* Scripture */}
           <View style={[ms.scriptureCard, { backgroundColor: ACCENT_LIGHT, borderColor: ACCENT_BORDER }]}>
-            <Ionicons name="book-outline" size={16} color={ACCENT} style={{ marginBottom: 8 }} />
+            <View style={ms.sectionLabelRow}>
+              <Ionicons name="book-outline" size={14} color={ACCENT} />
+              <Text style={[ms.sectionLabel, { color: ACCENT }]}>SCRIPTURE</Text>
+            </View>
             <Text style={[ms.scriptureText, { color: C.ink }]}>{station.scripture}</Text>
             <Text style={ms.scriptureRef}>{station.scriptureRef}</Text>
           </View>
@@ -163,6 +204,7 @@ function StationModal({
               <Text style={[ms.sectionLabel, { color: ACCENT }]}>PRAYER</Text>
             </View>
             <Text style={[ms.prayerText, { color: C.ink }]}>{station.prayer}</Text>
+            <Text style={[ms.amen, { color: ACCENT }]}>✝ Amen</Text>
           </View>
         </ScrollView>
 
@@ -219,7 +261,7 @@ const ms = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: H * 0.92,
+    maxHeight: H * 0.94,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: 'hidden',
@@ -229,25 +271,20 @@ const ms = StyleSheet.create({
     shadowRadius: 20,
     elevation: 24,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginTop: 10,
-    marginBottom: 12,
+  heroImage: {
+    width: '100%',
+    height: Math.min(W * 0.62, 240),
   },
-  headerBand: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerRow: {
+  heroTopRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    paddingHorizontal: 16,
+    paddingTop: 14,
   },
   stationBadge: {
     paddingHorizontal: 12,
@@ -264,33 +301,48 @@ const ms = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+    backgroundColor: 'rgba(10,5,3,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: -0.4,
-    lineHeight: 26,
-  },
   body: {
     padding: 20,
-    gap: 20,
+    paddingTop: 6,
+    gap: 18,
     paddingBottom: 8,
+  },
+  crossGlyph: {
+    fontSize: 14,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: ACCENT,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  title: {
+    fontSize: 21,
+    fontWeight: '900',
+    letterSpacing: -0.4,
+    lineHeight: 27,
+    textAlign: 'center',
+  },
+  titleRule: {
+    alignSelf: 'center',
+    width: 44,
+    height: 3,
+    borderRadius: 2,
   },
   scriptureCard: {
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    alignItems: 'flex-start',
+    gap: 10,
   },
   scriptureText: {
     fontSize: 15,
     lineHeight: 23,
     fontStyle: 'italic',
     fontWeight: '600',
-    marginBottom: 8,
   },
   scriptureRef: {
     fontSize: 11,
@@ -332,6 +384,13 @@ const ms = StyleSheet.create({
     lineHeight: 23,
     fontStyle: 'italic',
     textAlign: 'center',
+  },
+  amen: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textAlign: 'center',
+    marginTop: 2,
   },
   footer: {
     flexDirection: 'row',
@@ -399,34 +458,45 @@ function StationCard({
       <Animated.View
         style={[
           sc.card,
-          { backgroundColor: C.surface, borderColor: visited ? ACCENT_BORDER : C.border },
+          { backgroundColor: C.raised, borderColor: visited ? ACCENT_BORDER : C.border },
           { transform: [{ scale }] },
-          visited && sc.cardVisited,
         ]}
       >
-        {/* Number circle */}
-        <View
-          style={[
-            sc.numberCircle,
-            { backgroundColor: visited ? ACCENT : ACCENT_LIGHT, borderColor: ACCENT_BORDER },
-          ]}
-        >
-          <Text style={[sc.number, { color: visited ? '#fff' : ACCENT }]}>{station.number}</Text>
+        {/* Artwork with overlaid station number */}
+        <View style={[sc.artWrap, { borderColor: visited ? ACCENT_BORDER : C.border }]}>
+          <Image source={station.image} style={sc.art} resizeMode="cover" />
+          <LinearGradient
+            colors={['rgba(10,5,3,0.45)', 'rgba(10,5,3,0)']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[sc.artBadge, { backgroundColor: visited ? ACCENT : 'rgba(10,5,3,0.6)' }]}>
+            <Text style={sc.artBadgeText}>{station.number}</Text>
+          </View>
         </View>
 
         {/* Content */}
         <View style={sc.content}>
+          <Text style={[sc.kicker, { color: ACCENT }]}>STATION {station.number}</Text>
           <Text style={[sc.title, { color: C.ink }]} numberOfLines={2}>
             {station.title}
           </Text>
           <Text style={[sc.preview, { color: C.inkDim }]} numberOfLines={2}>
-            {station.reflection}
+            {station.scriptureRef} · {station.reflection}
           </Text>
         </View>
 
-        {/* Arrow */}
-        <View style={[sc.arrow, { backgroundColor: visited ? ACCENT_LIGHT : C.deep }]}>
-          <Ionicons name="chevron-forward" size={14} color={visited ? ACCENT : C.inkDim} />
+        {/* Arrow / visited check */}
+        <View
+          style={[
+            sc.arrow,
+            { backgroundColor: visited ? ACCENT : C.deep, borderColor: visited ? ACCENT : C.border },
+          ]}
+        >
+          <Ionicons
+            name={visited ? 'checkmark' : 'chevron-forward'}
+            size={14}
+            color={visited ? '#fff' : C.inkDim}
+          />
         </View>
       </Animated.View>
     </TouchableOpacity>
@@ -438,36 +508,52 @@ const sc = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    padding: 14,
-    borderRadius: 16,
+    padding: 12,
+    borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 10,
+    marginBottom: 12,
     shadowColor: '#000',
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
     elevation: 2,
   },
-  cardVisited: {
-    shadowOpacity: 0.07,
-    elevation: 3,
-  },
-  numberCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
+  artWrap: {
+    width: 72,
+    height: 72 / (298 / 352),
+    borderRadius: 14,
+    overflow: 'hidden',
     borderWidth: 1,
     flexShrink: 0,
   },
-  number: {
-    fontSize: 15,
+  art: {
+    width: '100%',
+    height: '100%',
+  },
+  artBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  artBadgeText: {
+    fontSize: 10,
     fontWeight: '900',
+    color: '#fff',
   },
   content: {
     flex: 1,
-    gap: 4,
+    gap: 3,
+  },
+  kicker: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 2,
   },
   title: {
     fontSize: 14,
@@ -476,12 +562,13 @@ const sc = StyleSheet.create({
   },
   preview: {
     fontSize: 11.5,
-    lineHeight: 17,
+    lineHeight: 16,
   },
   arrow: {
     width: 28,
     height: 28,
     borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -550,15 +637,37 @@ export default function StationsOfTheCross({ onBack }: { onBack: () => void }) {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={st.intro}>
-            <View style={[st.introIcon, { backgroundColor: ACCENT_LIGHT, borderColor: ACCENT_BORDER }]}>
-              <Ionicons name="git-network-outline" size={22} color={ACCENT} />
+            {/* Hero banner */}
+            <View style={[st.heroCard, { borderColor: C.border }]}>
+              <Image
+                source={STATIONS_COVER}
+                style={st.heroArt}
+                resizeMode="cover"
+              />
+              <LinearGradient
+                colors={['rgba(10,5,3,0.1)', 'rgba(10,5,3,0.82)']}
+                locations={[0.3, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={st.heroOverlay}>
+                <View style={[st.heroIcon, { backgroundColor: 'rgba(212,181,103,0.22)' }]}>
+                  <Ionicons name="git-network-outline" size={18} color="#E8C46A" />
+                </View>
+                <Text style={st.heroTitle}>Walking the Via Dolorosa</Text>
+                <Text style={st.heroSubtitle}>14 stations · a pilgrimage of reflection and prayer</Text>
+              </View>
             </View>
-            <Text style={[st.introTitle, { color: C.ink }]}>Walking the Via Dolorosa</Text>
+
             <Text style={[st.introBody, { color: C.inkMid }]}>
               The Stations of the Cross trace the final hours of Jesus Christ's life — from his condemnation
               by Pilate to his burial in the tomb. Each station is an invitation to slow down, reflect,
               and join Christ in his suffering. Tap any station to begin.
             </Text>
+            <Ornament />
+            <View style={st.sectionLabelRow}>
+              <View style={[st.sectionDot, { backgroundColor: ACCENT }]} />
+              <Text style={[st.sectionLabel, { color: ACCENT }]}>THE FOURTEEN STATIONS</Text>
+            </View>
           </View>
         }
         renderItem={({ item }) => (
@@ -624,30 +733,86 @@ const st = StyleSheet.create({
   progressFill: { height: '100%' as any },
   list: { paddingHorizontal: 16, paddingTop: 4 },
   intro: {
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    paddingTop: 20,
-    paddingBottom: 20,
-    gap: 10,
+    paddingHorizontal: 0,
+    paddingTop: 16,
+    paddingBottom: 6,
+    gap: 16,
   },
-  introIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  heroCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  heroArt: {
+    width: '100%',
+    height: 190,
+  },
+  heroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 16,
+    gap: 5,
+  },
+  heroIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  introTitle: {
-    fontSize: 17,
+  heroTitle: {
+    fontSize: 19,
     fontWeight: '900',
     letterSpacing: -0.3,
-    textAlign: 'center',
+    color: '#fff',
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.8)',
+    letterSpacing: 0.3,
   },
   introBody: {
     fontSize: 13.5,
     lineHeight: 21,
     textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  ornamentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    alignSelf: 'center',
+    marginTop: 2,
+  },
+  ornamentRule: {
+    width: 34,
+    height: 1,
+    borderRadius: 1,
+  },
+  ornamentGlyph: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
+  sectionLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  sectionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  sectionLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 2.5,
   },
 });

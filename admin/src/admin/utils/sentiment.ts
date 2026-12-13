@@ -308,6 +308,24 @@ export function analyzeSentiment(text: string): SentimentResult {
   return { sentiment, score, positiveHits, negativeHits, profane: false, matchedProfanity: null };
 }
 
+/** Derive tour-feedback sentiment from its visitor text, with profanity taking precedence. */
+export function getTourFeedbackSentiment(
+  highlights: string | null,
+  suggestions: string | null,
+  storedSentiment: Sentiment | null,
+): Sentiment | null {
+  const feedbackText = [highlights, suggestions]
+    .filter((text): text is string => Boolean(text?.trim()))
+    .join(" ");
+
+  if (!feedbackText) return null;
+
+  const local = analyzeSentiment(feedbackText);
+  if (local.profane) return "negative";
+
+  return storedSentiment ?? local.sentiment;
+}
+
 /** Convenience: return only the label. */
 export function getSentiment(text: string): Sentiment {
   return analyzeSentiment(text).sentiment;

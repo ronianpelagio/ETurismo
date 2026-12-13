@@ -30,6 +30,11 @@ function loadTs(relPath) {
 
 const { findBannedWord, findBannedWords } = loadTs('src/utils/bannedWords.ts');
 const { analyzeSentiment } = loadTs('src/utils/sentiment.ts');
+loadTs('admin/src/admin/utils/profanity.ts');
+const {
+  analyzeSentiment: analyzeAdminSentiment,
+  getTourFeedbackSentiment,
+} = loadTs('admin/src/admin/utils/sentiment.ts');
 
 let failures = 0;
 function check(name, cond) {
@@ -57,6 +62,10 @@ console.log('\nSentiment with profanity (must be negative):');
 check('"Fucking amazing museum" → negative (profanity overrides praise)', analyzeSentiment('Fucking amazing museum').sentiment === 'negative');
 check('"ang ganda gago ng place" → negative', analyzeSentiment('ang ganda gago ng place').sentiment === 'negative');
 check('profane flag set', analyzeSentiment('what the fuck').profane === true);
+check('admin profanity overrides stored positive sentiment', getTourFeedbackSentiment('A great tour, what the fuck', null, 'positive') === 'negative');
+check('admin detects profanity in suggestions', getTourFeedbackSentiment('A great tour', 'This was shit', 'positive') === 'negative');
+check('admin retains stored sentiment for clean feedback', getTourFeedbackSentiment('A great tour', null, 'neutral') === 'neutral');
+check('admin detects profanity using its classifier', analyzeAdminSentiment('Amazing tour, gago ka').sentiment === 'negative');
 
 console.log('\nSentiment normal cases:');
 check('"The tour was excellent and very informative" → positive', analyzeSentiment('The tour was excellent and very informative').sentiment === 'positive');

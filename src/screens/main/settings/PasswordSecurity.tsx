@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../../../services/supabase';
 import { useAppTheme } from '../../../context/ThemeContext';
+import { Enter, Pop, Press, Breathe, useShake } from '../../../features/motion';
+
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
 // ─── Password input with show/hide toggle ─────────────────────────────────────
 function PasswordInput({
@@ -31,6 +35,10 @@ function PasswordInput({
   placeholder?: string;
 }) {
   const [show, setShow] = useState(false);
+  const focus = useRef(new Animated.Value(0)).current;
+  const animateFocus = (toValue: number) =>
+    Animated.timing(focus, { toValue, duration: 180, useNativeDriver: false }).start();
+  const borderColor = focus.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.gold] });
 
   return (
     <View style={{ marginBottom: 18 }}>
@@ -38,7 +46,9 @@ function PasswordInput({
         {label}
       </Text>
       <View style={{ position: 'relative', justifyContent: 'center' }}>
-        <TextInput
+        <AnimatedTextInput
+          onFocus={() => animateFocus(1)}
+          onBlur={() => animateFocus(0)}
           value={value}
           onChangeText={onChangeText}
           secureTextEntry={!show}
@@ -49,7 +59,7 @@ function PasswordInput({
           style={{
             backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: colors.border,
+            borderColor,
             borderRadius: 12,
             paddingVertical: 15,
             paddingLeft: 15,
@@ -67,11 +77,13 @@ function PasswordInput({
             padding: 4,
           }}
         >
+          <Pop trigger={show} from={0.7}>
           <Ionicons
             name={show ? 'eye-outline' : 'eye-off-outline'}
             size={20}
-            color={colors.dim}
+            color={show ? colors.gold : colors.dim}
           />
+          </Pop>
         </TouchableOpacity>
       </View>
     </View>
@@ -97,6 +109,7 @@ export default function PasswordSecurity({ navigation }: any) {
   const [confirm, setConfirm]   = useState('');
   const [emailLogin, setEmailLogin] = useState(true);
   const [saving, setSaving]     = useState(false);
+  const { shake, shakeStyle } = useShake();
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -113,6 +126,7 @@ export default function PasswordSecurity({ navigation }: any) {
 
   async function savePassword() {
     if (!valid) {
+      shake();
       Alert.alert(
         'Check your inputs',
         emailLogin && !current
@@ -154,6 +168,7 @@ export default function PasswordSecurity({ navigation }: any) {
 
       Alert.alert('Password updated ✓', 'Your password has been changed successfully.');
     } catch (err: any) {
+      shake();
       Alert.alert('Unable to update password', err.message ?? 'Something went wrong. Please try again.');
     } finally {
       setSaving(false);
@@ -175,41 +190,46 @@ export default function PasswordSecurity({ navigation }: any) {
           contentContainerStyle={{ padding: 20, paddingBottom: 80 }}
         >
           {/* Header */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 30 }}>
-            <TouchableOpacity onPress={() => navigation?.goBack()} style={{ padding: 8 }}>
+          <Enter from="top" distance={14} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 30 }}>
+            <Press onPress={() => navigation?.goBack()} style={{ padding: 8 }}>
               <Ionicons name="arrow-back" size={22} color={colors.ink} />
-            </TouchableOpacity>
+            </Press>
             <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '800' }}>
               Password & Security
             </Text>
             <View style={{ width: 38 }} />
-          </View>
+          </Enter>
 
           {/* Icon + title */}
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
-            <View style={{
-              width: 72, height: 72, borderRadius: 36,
-              backgroundColor: colors.surface,
-              borderWidth: 2, borderColor: colors.gold,
-              alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Ionicons name="shield-checkmark-outline" size={32} color={colors.gold} />
-            </View>
-            <Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800', marginTop: 14 }}>
-              {emailLogin ? 'Change password' : 'Create password'}
-            </Text>
-            <Text style={{ color: colors.dim, marginTop: 5 }}>
-              Keep your account secure.
-            </Text>
+            <Pop delay={150} from={0.4}>
+              <Breathe amount={0.05} duration={1800} style={{
+                width: 72, height: 72, borderRadius: 36,
+                backgroundColor: colors.surface,
+                borderWidth: 2, borderColor: colors.gold,
+                alignItems: 'center', justifyContent: 'center',
+              }}>
+                <Ionicons name="shield-checkmark-outline" size={32} color={colors.gold} />
+              </Breathe>
+            </Pop>
+            <Enter delay={300} distance={12} style={{ alignItems: 'center' }}>
+              <Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800', marginTop: 14 }}>
+                {emailLogin ? 'Change password' : 'Create password'}
+              </Text>
+              <Text style={{ color: colors.dim, marginTop: 5 }}>
+                Keep your account secure.
+              </Text>
+            </Enter>
           </View>
 
           {/* Form card */}
-          <View style={{
+          <Enter delay={400}>
+          <Animated.View style={[{
             backgroundColor: colors.surface,
             borderRadius: 18,
             borderWidth: 1, borderColor: colors.border,
             padding: 20,
-          }}>
+          }, shakeStyle]}>
             {emailLogin ? (
               <PasswordInput
                 label="Current password"
@@ -243,19 +263,25 @@ export default function PasswordSecurity({ navigation }: any) {
 
             {/* Inline validation hints */}
             {next.length > 0 && next.length < 8 && (
-              <Text style={{ color: theme.crimson, fontSize: 12, marginTop: -10, marginBottom: 10 }}>
-                Password must be at least 8 characters.
-              </Text>
+              <Enter from="left" distance={10} duration={260} style={{ marginTop: -10, marginBottom: 10 }}>
+                <Text style={{ color: theme.crimson, fontSize: 12 }}>
+                  Password must be at least 8 characters.
+                </Text>
+              </Enter>
             )}
             {confirm.length > 0 && next !== confirm && (
-              <Text style={{ color: theme.crimson, fontSize: 12, marginTop: -10, marginBottom: 10 }}>
-                Passwords do not match.
-              </Text>
+              <Enter from="left" distance={10} duration={260} style={{ marginTop: -10, marginBottom: 10 }}>
+                <Text style={{ color: theme.crimson, fontSize: 12 }}>
+                  Passwords do not match.
+                </Text>
+              </Enter>
             )}
-          </View>
+          </Animated.View>
+          </Enter>
 
           {/* Submit button */}
-          <TouchableOpacity
+          <Enter delay={520}>
+          <Press
             onPress={savePassword}
             disabled={!buttonActive}
             activeOpacity={0.85}
@@ -284,7 +310,8 @@ export default function PasswordSecurity({ navigation }: any) {
                 </Text>
               </>
             )}
-          </TouchableOpacity>
+          </Press>
+          </Enter>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

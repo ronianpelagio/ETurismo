@@ -1,3 +1,4 @@
+/* eslint-disable prettier/prettier */
 /**
  * Multilingual profanity detector for the admin dashboard.
  *
@@ -51,7 +52,7 @@ const RAW_WORDS: string[] = [
   "amputa", "amputangina",
   "pisti", "piste", "yawa", "atay",
   "buang", "bugok", "inutil",
-  "bwakananginamo", "walanghiya",
+  "bwakananginamo", "walanghiya","walangya", "walanghiya", "walanghiya ka",
   "ogag", "tanginamo",
   "pota", "potah", "shet",
   // Cebuano / Bisaya

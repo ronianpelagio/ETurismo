@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { THEMES, type ThemeName } from '../../../constants/themes';
 import { useAppTheme } from '../../../context/ThemeContext';
+import { Enter, Press, Pop } from '../../../features/motion';
 
 export default function Theme({ navigation }: any) {
   const { themeId: activeThemeId, setAppTheme } = useAppTheme();
@@ -90,7 +91,9 @@ export default function Theme({ navigation }: any) {
       <StatusBar style={selectedTheme === 'dark' ? 'light' : 'dark'} />
 
       {/* Header */}
-      <View
+      <Enter
+        from="top"
+        distance={14}
         style={[
           styles.header,
           {
@@ -99,7 +102,7 @@ export default function Theme({ navigation }: any) {
           },
         ]}
       >
-        <TouchableOpacity
+        <Press
           style={[
             styles.backButton,
             {
@@ -115,7 +118,7 @@ export default function Theme({ navigation }: any) {
             size={21}
             color={preview.ink}
           />
-        </TouchableOpacity>
+        </Press>
 
         <View style={styles.headerText}>
           <Text
@@ -142,7 +145,7 @@ export default function Theme({ navigation }: any) {
         </View>
 
         <View style={styles.headerSpacer} />
-      </View>
+      </Enter>
 
       <Animated.View
         style={[
@@ -157,6 +160,7 @@ export default function Theme({ navigation }: any) {
           contentContainerStyle={styles.scrollContent}
         >
           {/* Simple Preview */}
+          <Enter from="left" distance={16} delay={150}>
           <Text
             style={[
               styles.sectionTitle,
@@ -167,8 +171,12 @@ export default function Theme({ navigation }: any) {
           >
             PREVIEW
           </Text>
+          </Enter>
 
-          <View
+          <Pop
+            from={0.94}
+            delay={200}
+            trigger={selectedTheme}
             style={[
               styles.previewCard,
               {
@@ -280,9 +288,10 @@ export default function Theme({ navigation }: any) {
                 </Text>
               </View>
             </View>
-          </View>
+          </Pop>
 
           {/* Theme Options */}
+          <Enter from="left" distance={16} delay={300}>
           <Text
             style={[
               styles.sectionTitle,
@@ -293,6 +302,7 @@ export default function Theme({ navigation }: any) {
           >
             THEME
           </Text>
+          </Enter>
 
           <View
             style={[
@@ -309,8 +319,9 @@ export default function Theme({ navigation }: any) {
                 const selected = selectedTheme === themeId;
 
                 return (
-                  <TouchableOpacity
-                    key={themeId}
+                  <Enter key={themeId} index={index} delay={350} from="right" distance={20}>
+                  <Press
+                    scaleTo={0.985}
                     style={[
                       styles.themeItem,
                       index !== array.length - 1 && {
@@ -324,7 +335,8 @@ export default function Theme({ navigation }: any) {
                     activeOpacity={0.7}
                   >
                     {/* Theme Icon */}
-                    <View
+                    <Pop
+                      from={0.4}
                       style={[
                         styles.themeIcon,
                         {
@@ -343,7 +355,7 @@ export default function Theme({ navigation }: any) {
                             : preview.inkMid
                         }
                       />
-                    </View>
+                    </Pop>
 
                     {/* Theme Name */}
                     <View style={styles.themeDetails}>
@@ -372,7 +384,8 @@ export default function Theme({ navigation }: any) {
 
                     {/* Selection */}
                     {selected ? (
-                      <View
+                      <Pop
+                        from={0.4}
                         style={[
                           styles.selectedCircle,
                           {
@@ -385,7 +398,7 @@ export default function Theme({ navigation }: any) {
                           size={15}
                           color={preview.ink}
                         />
-                      </View>
+                      </Pop>
                     ) : (
                       <View
                         style={[
@@ -396,14 +409,17 @@ export default function Theme({ navigation }: any) {
                         ]}
                       />
                     )}
-                  </TouchableOpacity>
+                  </Press>
+                  </Enter>
                 );
               }
             )}
           </View>
 
           {/* Selected Theme */}
-          <View
+          <Pop
+            from={0.92}
+            trigger={selectedTheme}
             style={[
               styles.selectedInfo,
               {
@@ -439,14 +455,17 @@ export default function Theme({ navigation }: any) {
             >
               {preview.name}
             </Text>
-          </View>
+          </Pop>
 
           <View style={{ height: 110 }} />
         </ScrollView>
       </Animated.View>
 
       {/* Bottom Apply */}
-      <View
+      <Enter
+        from="bottom"
+        distance={30}
+        delay={450}
         style={[
           styles.bottomBar,
           {
@@ -455,7 +474,8 @@ export default function Theme({ navigation }: any) {
           },
         ]}
       >
-        <TouchableOpacity
+        <Press
+          scaleTo={0.97}
           style={[
             styles.applyButton,
             {
@@ -514,8 +534,8 @@ export default function Theme({ navigation }: any) {
               </Text>
             </>
           )}
-        </TouchableOpacity>
-      </View>
+        </Press>
+      </Enter>
     </SafeAreaView>
   );
 }

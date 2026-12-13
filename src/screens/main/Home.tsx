@@ -1,10 +1,10 @@
-﻿import React, { useState, useEffect, useRef, useMemo } from 'react';
+﻿import React, { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle, useCallback, createContext, useContext } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
   FlatList, Image, Animated, Dimensions,
   ActivityIndicator, TextInput,
-  ImageBackground, Easing, Share, Alert, LayoutChangeEvent,
-  StyleSheet, AppState, KeyboardAvoidingView, Platform,
+  Easing, Share, Alert, LayoutChangeEvent,
+  StyleSheet, AppState, KeyboardAvoidingView, Platform, AccessibilityInfo,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1028,6 +1028,393 @@ function LoadingDot({ delay }: { delay: number }) {
   return <Animated.View style={[styles.loadingDot, { opacity: op }]} />;
 }
 
+// ─── Devotional Guide (Home section) ─────────────────────────────────────────
+type DevotionalTarget = 'hub' | 'stations' | 'rosary';
+type DevotionalGuideHandle = { checkVisibility: () => void };
+
+const HOME_DEVOTIONALS = [
+  {
+    id: 'stations' as const,
+    title: 'Stations of the Cross',
+    meta: '14 stations · scripture & prayer',
+    tag: 'LENTEN DEVOTION',
+    cover: require('../../assets/stations/stations-cover.png'),
+    tint: ['rgba(74,8,22,0.96)', 'rgba(122,20,40,0.82)', 'rgba(155,35,53,0.25)'] as const,
+    shadow: '#5A0A1A',
+  },
+  {
+    id: 'rosary' as const,
+    title: 'Mysteries of the Rosary',
+    meta: '4 sets · 20 mysteries',
+    tag: 'MARIAN DEVOTION',
+    cover: require('../../assets/Rosary/rosary-cover.png'),
+    tint: ['rgba(64,45,4,0.96)', 'rgba(107,78,8,0.82)', 'rgba(140,101,16,0.25)'] as const,
+    shadow: '#7A5C00',
+  },
+];
+
+function useReduceMotion() {
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => sub.remove();
+  }, []);
+  return reduceMotion;
+}
+
+function DevotionalTile({ item, index, reveal, animate, onPress }: {
+  item: typeof HOME_DEVOTIONALS[number];
+  index: number;
+  reveal: Animated.Value;
+  animate: boolean;
+  onPress: () => void;
+}) {
+  const press = useRef(new Animated.Value(1)).current;
+  const zoom = useRef(new Animated.Value(0)).current;
+  const sweep = useRef(new Animated.Value(0)).current;
+  const nudge = useRef(new Animated.Value(0)).current;
+
+  // Ambient motion — runs only while the Home tab is visible
+  useEffect(() => {
+    if (!animate) return;
+    const loops = [
+      // Slow zoom on the cover art
+      Animated.loop(Animated.sequence([
+        Animated.timing(zoom, { toValue: 1, duration: 7000, delay: index * 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(zoom, { toValue: 0, duration: 7000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])),
+      // Occasional light sweep across the card
+      Animated.loop(Animated.sequence([
+        Animated.delay(1600 + index * 700),
+        Animated.timing(sweep, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.delay(3600 - index * 700),
+        Animated.timing(sweep, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ])),
+      // Arrow nudge
+      Animated.loop(Animated.sequence([
+        Animated.timing(nudge, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(nudge, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.delay(900),
+      ])),
+    ];
+    loops.forEach(loop => loop.start());
+    return () => {
+      loops.forEach(loop => loop.stop());
+      zoom.setValue(0);
+      sweep.setValue(0);
+      nudge.setValue(0);
+    };
+  }, [animate, index, zoom, sweep, nudge]);
+
+  const springTo = (toValue: number) =>
+    Animated.spring(press, { toValue, useNativeDriver: true, tension: 300, friction: 12 }).start();
+
+  // Each card starts slightly after the one before it
+  const start = 0.2 + index * 0.2;
+  const opacity = reveal.interpolate({ inputRange: [0, start, start + 0.4, 1], outputRange: [0, 0, 1, 1] });
+  const translateY = reveal.interpolate({ inputRange: [0, start, start + 0.4, 1], outputRange: [28, 28, 0, 0] });
+
+  return (
+    <Animated.View style={{ opacity, transform: [{ translateY }, { scale: press }] }}>
+      <TouchableOpacity
+        onPress={onPress}
+        onPressIn={() => springTo(0.97)}
+        onPressOut={() => springTo(1)}
+        activeOpacity={1}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${item.title}, ${item.meta}`}
+        style={[devo.shadow, { shadowColor: item.shadow }]}
+      >
+        <View style={devo.tile}>
+          <Animated.Image
+            source={item.cover}
+            resizeMode="cover"
+            style={[devo.cover, { transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]}
+          />
+          <LinearGradient
+            colors={item.tint}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[devo.sweep, {
+              transform: [
+                { translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-120, SCREEN_WIDTH + 40] }) },
+                { rotate: '18deg' },
+              ],
+            }]}
+          >
+            <LinearGradient
+              colors={['rgba(255,255,255,0)', 'rgba(255,236,190,0.22)', 'rgba(255,255,255,0)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flex: 1 }}
+            />
+          </Animated.View>
+
+          <View style={devo.content}>
+            <View style={{ flex: 1 }}>
+              <Text style={devo.tag}>{item.tag}</Text>
+              <Text style={devo.title}>{item.title}</Text>
+              <Text style={devo.meta}>{item.meta}</Text>
+            </View>
+            <View style={devo.arrow}>
+              <Animated.View style={{ transform: [{ translateX: nudge.interpolate({ inputRange: [0, 1], outputRange: [-1, 3] }) }] }}>
+                <Ionicons name="arrow-forward" size={16} color="#fff" />
+              </Animated.View>
+            </View>
+          </View>
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+}
+
+const DevotionalGuideSection = forwardRef<DevotionalGuideHandle, {
+  styles: ReturnType<typeof getStyles>;
+  accent: string;
+  isActive: boolean;
+  onOpen: (target: DevotionalTarget) => void;
+}>(function DevotionalGuideSection({ styles, accent, isActive, onOpen }, ref) {
+  const containerRef = useRef<React.ComponentRef<typeof View>>(null);
+  const revealed = useRef(false);
+  const reveal = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+
+  // Play the entrance the first time the section scrolls into view
+  const checkVisibility = useCallback(() => {
+    if (revealed.current) return;
+    containerRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (revealed.current || !height || y > SCREEN_HEIGHT - 100) return;
+      revealed.current = true;
+      Animated.timing(reveal, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    });
+  }, [reveal]);
+
+  useImperativeHandle(ref, () => ({ checkVisibility }), [checkVisibility]);
+
+  const headerOpacity = reveal.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] });
+  const headerShift = reveal.interpolate({ inputRange: [0, 0.4, 1], outputRange: [-16, 0, 0] });
+
+  return (
+    <View ref={containerRef} collapsable={false} onLayout={checkVisibility} style={{ marginTop: 24 }}>
+      <Animated.View style={[styles.sectionHeader, { marginTop: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', opacity: headerOpacity, transform: [{ translateX: headerShift }] }]}>
+        <View>
+          <Text style={styles.sectionEyebrow}>PRAYER & REFLECTION</Text>
+          <Text style={styles.sectionTitle}>Devotional Guide</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => onOpen('hub')}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel="View all devotions"
+        >
+          <Text style={[devo.viewAll, { color: accent }]}>View all</Text>
+        </TouchableOpacity>
+      </Animated.View>
+
+      <View style={devo.list}>
+        {HOME_DEVOTIONALS.map((item, index) => (
+          <DevotionalTile
+            key={item.id}
+            item={item}
+            index={index}
+            reveal={reveal}
+            animate={isActive && !reduceMotion}
+            onPress={() => onOpen(item.id)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+});
+
+const devo = StyleSheet.create({
+  list: { paddingHorizontal: 20, gap: 12 },
+  viewAll: { fontSize: 12, fontWeight: '800' },
+  shadow: {
+    borderRadius: 18,
+    backgroundColor: '#2A1A10',
+    shadowOpacity: 0.22,
+    shadowOffset: { width: 0, height: 5 },
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  tile: { borderRadius: 18, overflow: 'hidden', minHeight: 108, justifyContent: 'center' },
+  cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  sweep: { position: 'absolute', top: -30, bottom: -30, left: 0, width: 70 },
+  content: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 16 },
+  tag: { fontSize: 8.5, fontWeight: '900', letterSpacing: 1.8, color: '#F1D48A', marginBottom: 5 },
+  title: { fontSize: 17, fontWeight: '900', letterSpacing: -0.3, color: '#fff', marginBottom: 3 },
+  meta: { fontSize: 11.5, fontWeight: '600', color: 'rgba(255,255,255,0.78)' },
+  arrow: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
+// ─── Home page animations ────────────────────────────────────────────────────
+// Every <Reveal> registers a visibility check here; the Home scroll view runs
+// them so each section animates in the first time it scrolls into view.
+const RevealContext = createContext<Set<() => void> | null>(null);
+
+function Reveal({ children, from = 'bottom', delay = 0 }: {
+  children: React.ReactNode;
+  from?: 'bottom' | 'left' | 'zoom';
+  delay?: number;
+}) {
+  const registry = useContext(RevealContext);
+  const viewRef = useRef<React.ComponentRef<typeof View>>(null);
+  const shown = useRef(false);
+  const progress = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+
+  const check = useCallback(() => {
+    if (shown.current) return;
+    viewRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (shown.current || !height || y > SCREEN_HEIGHT - 60) return;
+      shown.current = true;
+      Animated.timing(progress, { toValue: 1, duration: 550, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    });
+  }, [delay, progress]);
+
+  useEffect(() => {
+    registry?.add(check);
+    const timer = setTimeout(check, 400);
+    return () => {
+      clearTimeout(timer);
+      registry?.delete(check);
+    };
+  }, [registry, check]);
+
+  const transform =
+    from === 'left' ? [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] }) }]
+    : from === 'zoom' ? [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }]
+    : [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }];
+
+  return (
+    <View ref={viewRef} collapsable={false} onLayout={check}>
+      <Animated.View style={reduceMotion ? undefined : { opacity: progress, transform }}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+// Slides and fades a hero row in when Home opens
+function HeroEnter({ style, delay, fromX, children }: {
+  style: any;
+  delay: number;
+  fromX: number;
+  children: React.ReactNode;
+}) {
+  const progress = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    const animation = Animated.timing(progress, { toValue: 1, duration: 700, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [delay, progress]);
+
+  return (
+    <Animated.View style={[style, !reduceMotion && {
+      opacity: progress,
+      transform: [
+        { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [fromX, 0] }) },
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [fromX ? 0 : 24, 0] }) },
+      ],
+    }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+// Hero background that settles from a slight zoom when Home opens
+function HeroBackdrop({ style, imageStyle, children }: {
+  style: any;
+  imageStyle: any;
+  children: React.ReactNode;
+}) {
+  const scale = useRef(new Animated.Value(1.18)).current;
+  const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    const animation = Animated.timing(scale, { toValue: 1, duration: 2600, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [scale]);
+
+  return (
+    <View style={[style, { overflow: 'hidden' }]}>
+      <Animated.Image
+        source={require('../../assets/Signin.jpg')}
+        resizeMode="cover"
+        fadeDuration={0}
+        style={[
+          { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+          imageStyle,
+          { transform: [{ scale: reduceMotion ? 1 : scale }] },
+        ]}
+      />
+      {children}
+    </View>
+  );
+}
+
+// Swings the notification bell every few seconds while there are unread items
+function BellRing({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const swing = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    if (!active || reduceMotion) return;
+    const step = (toValue: number) =>
+      Animated.timing(swing, { toValue, duration: 90, useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([
+      Animated.delay(2200), step(1), step(-1), step(0.7), step(-0.7), step(0),
+    ]));
+    loop.start();
+    return () => {
+      loop.stop();
+      swing.setValue(0);
+    };
+  }, [active, reduceMotion, swing]);
+
+  const rotate = swing.interpolate({ inputRange: [-1, 1], outputRange: ['-18deg', '18deg'] });
+  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
+}
+
+// Gentle up-and-down float (location pin on the visit card)
+function Float({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const y = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    if (!active || reduceMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(y, { toValue: -5, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(y, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => {
+      loop.stop();
+      y.setValue(0);
+    };
+  }, [active, reduceMotion, y]);
+
+  return <Animated.View style={{ transform: [{ translateY: y }] }}>{children}</Animated.View>;
+}
+
 // ─── HomeScreen ──────────────────────────────────────────────────────────────────
 // isActive      → pass true while the Home tab is the visible tab so discovery
 //                 state is re-read right after the user returns from the scanner.
@@ -1109,6 +1496,13 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showDevotional, setShowDevotional] = useState(false);
   const [devotionalInitial, setDevotionalInitial] = useState<'hub' | 'stations' | 'rosary'>('hub');
+  const devotionalRef = useRef<DevotionalGuideHandle>(null);
+  const revealChecks = useRef(new Set<() => void>()).current;
+  const runRevealChecks = useCallback(() => {
+    revealChecks.forEach(check => check());
+    devotionalRef.current?.checkVisibility();
+  }, [revealChecks]);
+  useEffect(() => { runRevealChecks(); }, [isActive, runRevealChecks]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   // Persisted per-item read/dismissed sets — loaded from AsyncStorage on mount
   const [notifReadIds, setNotifReadIds]           = useState<Set<string>>(new Set());
@@ -1219,6 +1613,7 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
 
   const handleScroll = (event: any) => {
     const currentY = event.nativeEvent.contentOffset.y;
+    runRevealChecks();
     if (currentY <= 20) {
       navbarVisibleRef.current = true;
       setNavbarVisible?.(true);
@@ -2005,11 +2400,13 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
       )}
 
       <Animated.View style={{ flex: 1, opacity: contentFade }}>
+      <RevealContext.Provider value={revealChecks}>
       <ScrollView
         ref={scrollViewRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 90 + insets.bottom }}
         onScroll={handleScroll}
+        onContentSizeChange={runRevealChecks}
         scrollEventThrottle={16}
       >
         {/* ── Offline banner ── */}
@@ -2033,16 +2430,14 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
         {/* ══════════════════════════════════════════════════════
             HERO
         ══════════════════════════════════════════════════════ */}
-        <ImageBackground
-          source={require('../../assets/Signin.jpg')}
+        <HeroBackdrop
           style={[styles.hero, { height: 260 + insets.top, backgroundColor: C.deep }]}
           imageStyle={styles.heroBgImage}
-          fadeDuration={0}
         >
           <View style={styles.heroOverlay} />
 
           {/* Top bar — padded by real status bar height so clock/battery stay visible */}
-          <View style={[styles.heroTopBar, { paddingTop: insets.top + 14 }]}>
+          <HeroEnter style={[styles.heroTopBar, { paddingTop: insets.top + 14 }]} delay={150} fromX={-28}>
             <View style={styles.heroLogoGroup}>
               <Text style={styles.heroLogo}>ETurismo</Text>
               <Text style={styles.heroLogoSub}>CULTURE · HISTORY · HERITAGE</Text>
@@ -2056,7 +2451,9 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
               accessibilityRole="button"
               accessibilityLabel={unreadNotifCount > 0 ? `Notifications — ${unreadNotifCount} new` : 'Notifications'}
             >
-              <Ionicons name="notifications-outline" size={20} color="#fff" />
+              <BellRing active={unreadNotifCount > 0 && isActive !== false}>
+                <Ionicons name="notifications-outline" size={20} color="#fff" />
+              </BellRing>
               {unreadNotifCount > 0 && (
                 <View style={styles.heroNotifBadge}>
                   <Text style={styles.heroNotifBadgeText}>
@@ -2065,33 +2462,35 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                 </View>
               )}
             </TouchableOpacity>
-          </View>
-
+          </HeroEnter>
           {/* Greeting */}
-          <View style={styles.heroBody}>
+          <HeroEnter style={styles.heroBody} delay={350} fromX={0}>
             <Text style={styles.heroGreeting}>Good day, {firstName} · {today}</Text>
             <Text style={styles.heroTitle}>
               Discover{'\n'}<Text style={styles.heroTitleAccent}>Sacred Heritage</Text>
             </Text>
-          </View>
-        </ImageBackground>
+          </HeroEnter>
+        </HeroBackdrop>
 
-        <HomeSummary
-          artifactCount={artifacts.length}
-          favoriteCount={favoriteArtifactIds.length}
-          discoveredCount={discoveredCount}
-          colors={C}
-        />
-
+        <Reveal delay={100}>
+          <HomeSummary
+            artifactCount={artifacts.length}
+            favoriteCount={favoriteArtifactIds.length}
+            discoveredCount={discoveredCount}
+            colors={C}
+          />
+        </Reveal>
         {/* ══════════════════════════════════════════════════════
             DISCOVERY PROGRESS
         ══════════════════════════════════════════════════════ */}
         {!searchQuery && discoveryLoaded && (
-          <DiscoveryProgress
-            discovered={discoveredCount}
-            total={artifacts.length}
-            colors={C}
-          />
+          <Reveal>
+            <DiscoveryProgress
+              discovered={discoveredCount}
+              total={artifacts.length}
+              colors={C}
+            />
+          </Reveal>
         )}
 
         {/* ══════════════════════════════════════════════════════
@@ -2100,7 +2499,7 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
         {!searchQuery && artifacts.length > 0 && (() => {
           const featured = artifacts[spotlightIndex] || artifacts[0];
           return (
-            <>
+            <Reveal from="zoom">
               <View style={styles.sectionHeader}>
                 <View>
                   <Text style={styles.sectionEyebrow}>FEATURED</Text>
@@ -2143,105 +2542,108 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
                   </View>
                 </TouchableOpacity>
               </Animated.View>
-            </>
+            </Reveal>
           );
         })()}
 
         {/* ══════════════════════════════════════════════════════
             SEARCH  (below Exhibition Spotlight)
         ══════════════════════════════════════════════════════ */}
-        <View style={styles.searchSection}>
-          <View style={[styles.searchBar, searchFocused && styles.searchBarFocused]}>
-            <Ionicons name="search-outline" size={18} color={searchFocused ? C.gold : C.inkDim} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search artifacts, artworks…"
-              placeholderTextColor={C.inkDim}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => { setSearchFocused(false); if (searchQuery.trim()) saveRecentSearch(searchQuery); }}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              accessibilityLabel="Search the artifact collection"
-              onSubmitEditing={() => { if (searchQuery.trim()) saveRecentSearch(searchQuery); }}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearchQuery('')}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Clear artifact search"
-              >
-                <Ionicons name="close-circle" size={18} color={C.inkDim} />
-              </TouchableOpacity>
+        <Reveal>
+          <View style={styles.searchSection}>
+            <View style={[styles.searchBar, searchFocused && styles.searchBarFocused]}>
+              <Ionicons name="search-outline" size={18} color={searchFocused ? C.gold : C.inkDim} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search artifacts, artworks…"
+                placeholderTextColor={C.inkDim}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => { setSearchFocused(false); if (searchQuery.trim()) saveRecentSearch(searchQuery); }}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                accessibilityLabel="Search the artifact collection"
+                onSubmitEditing={() => { if (searchQuery.trim()) saveRecentSearch(searchQuery); }}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchQuery('')}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear artifact search"
+                >
+                  <Ionicons name="close-circle" size={18} color={C.inkDim} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {searchFocused && !searchQuery && recentSearches.length > 0 && (
+              <View>
+                <Text style={[styles.recentLabel, { marginTop: 10 }]}>RECENT</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentRow}>
+                  {recentSearches.map(s => (
+                    <TouchableOpacity key={s} style={styles.recentChip} onPress={() => setSearchQuery(s)} activeOpacity={0.75}>
+                      <Ionicons name="time-outline" size={12} color={C.inkDim} />
+                      <Text style={styles.recentChipText}>{s}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+            {searchQuery.trim().length > 0 && (
+              <Text style={styles.searchResultText}>
+                {filteredArtifacts.length} result{filteredArtifacts.length !== 1 ? 's' : ''} for "{searchQuery.trim()}"
+              </Text>
             )}
           </View>
-
-          {searchFocused && !searchQuery && recentSearches.length > 0 && (
-            <View>
-              <Text style={[styles.recentLabel, { marginTop: 10 }]}>RECENT</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentRow}>
-                {recentSearches.map(s => (
-                  <TouchableOpacity key={s} style={styles.recentChip} onPress={() => setSearchQuery(s)} activeOpacity={0.75}>
-                    <Ionicons name="time-outline" size={12} color={C.inkDim} />
-                    <Text style={styles.recentChipText}>{s}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-          {searchQuery.trim().length > 0 && (
-            <Text style={styles.searchResultText}>
-              {filteredArtifacts.length} result{filteredArtifacts.length !== 1 ? 's' : ''} for "{searchQuery.trim()}"
-            </Text>
-          )}
-        </View>
-
-
+        </Reveal>
         {/* ══════════════════════════════════════════════════════
             EXPLORE COLLECTION
         ══════════════════════════════════════════════════════ */}
-        <View style={styles.sectionHeader}>
-          <View>
-            <Text style={styles.sectionEyebrow}>DISCOVER</Text>
-            <Text style={styles.sectionTitle}>Explore Collection</Text>
+        <Reveal from="left">
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionEyebrow}>DISCOVER</Text>
+              <Text style={styles.sectionTitle}>Explore Collection</Text>
+            </View>
+            <CountBadge count={filteredArtifacts.length} />
           </View>
-          <CountBadge count={filteredArtifacts.length} />
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.tabsScrollContent, { marginBottom: 16 }]}
-        >
-          {ARTIFACT_TABS.map(tab => (
-            <TabButton key={tab} label={tab} active={activeTab === tab} onPress={() => setActiveTab(tab)} />
-          ))}
-        </ScrollView>
-
+        </Reveal>
+        <Reveal delay={100}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[styles.tabsScrollContent, { marginBottom: 16 }]}
+          >
+            {ARTIFACT_TABS.map(tab => (
+              <TabButton key={tab} label={tab} active={activeTab === tab} onPress={() => setActiveTab(tab)} />
+            ))}
+          </ScrollView>
+        </Reveal>
         {filteredArtifacts.length > 0 ? (
           <>
-            <FlatList
-              data={pagedArtifacts}
-              extraData={{ discoveredIds, discoveryLoaded, favoriteArtifactIds, currentPage }}
-              renderItem={({ item, index }) => (
-                <ArtifactCard
-                  item={item} width={CARD_WIDTH}
-                  onPress={() => setSelectedArtifact(item)}
-                  isFavorite={favoriteArtifactIds.includes(item.id)}
-                  discovered={discoveryLoaded ? isArtifactDiscovered(item.id) : undefined}
-                  index={index}
-                />
-              )}
-              keyExtractor={i => i.id}
-              numColumns={2}
-              scrollEnabled={false}
-              contentContainerStyle={styles.grid}
-              columnWrapperStyle={styles.gridRow}
-            />
-
+            <Reveal>
+              <FlatList
+                data={pagedArtifacts}
+                extraData={{ discoveredIds, discoveryLoaded, favoriteArtifactIds, currentPage }}
+                renderItem={({ item, index }) => (
+                  <ArtifactCard
+                    item={item} width={CARD_WIDTH}
+                    onPress={() => setSelectedArtifact(item)}
+                    isFavorite={favoriteArtifactIds.includes(item.id)}
+                    discovered={discoveryLoaded ? isArtifactDiscovered(item.id) : undefined}
+                    index={index}
+                  />
+                )}
+                keyExtractor={i => i.id}
+                numColumns={2}
+                scrollEnabled={false}
+                contentContainerStyle={styles.grid}
+                columnWrapperStyle={styles.gridRow}
+              />
+            </Reveal>
             {/* ── Pagination controls ── */}
             {totalPages > 1 && (
               <View style={{
@@ -2351,63 +2753,68 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
         ══════════════════════════════════════════════════════ */}
         {!searchQuery && (
           <View style={{ marginTop: 24 }}>
-            <View style={[styles.sectionHeader, { marginTop: 0 }]}>
-              <View>
-                <Text style={styles.sectionEyebrow}>PLAN YOUR VISIT</Text>
-                <Text style={styles.sectionTitle}>Come See Us</Text>
-              </View>
-            </View>
-
-            <View style={styles.visitCard}>
-              <Image source={require('../../assets/Signin.jpg')} style={styles.visitCardImage} resizeMode="cover" />
-              <View style={styles.visitCardBody}>
-                <View style={styles.visitTopRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.visitEyebrow}>NATIONAL SHRINE OF OUR LADY OF SORROWS</Text>
-                    <Text style={styles.visitTitle}>Experience history{'\n'}in person.</Text>
-                  </View>
-                  <View style={styles.visitLocationIcon}>
-                    <Ionicons name="location" size={22} color={C.gold} />
-                  </View>
-                </View>
-
-                <View style={styles.visitInfoGrid}>
-                  <View style={styles.visitInfoBlock}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                      <Ionicons name="location-outline" size={10} color="rgba(255,255,255,0.4)" />
-                      <Text style={styles.visitInfoLabel}>LOCATION</Text>
-                    </View>
-                    <Text style={styles.visitInfoValue}>National Shrine of Our Lady of Sorrows</Text>
-                  </View>
-                  <View style={styles.visitInfoBlock}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                      <Ionicons name="time-outline" size={10} color="rgba(255,255,255,0.4)" />
-                      <Text style={styles.visitInfoLabel}>HOURS</Text>
-                    </View>
-                    <Text style={styles.visitInfoValue}>8:00 AM – 5:00 PM{'\n'}Daily · Free Entry</Text>
-                  </View>
-                </View>
-
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TouchableOpacity
-                    style={[styles.visitBtn, { flex: 1, backgroundColor: C.gold }]}
-                    onPress={openMapModal}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="navigate" size={16} color="#1A1510" />
-                    <Text style={styles.visitBtnText}>Directions</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.visitBtn, { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }]}
-                    onPress={() => openVisitInfoModal()}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="information-circle-outline" size={16} color="#fff" />
-                    <Text style={[styles.visitBtnText, { color: '#fff' }]}>Visit Info</Text>
-                  </TouchableOpacity>
+            <Reveal from="left">
+              <View style={[styles.sectionHeader, { marginTop: 0 }]}>
+                <View>
+                  <Text style={styles.sectionEyebrow}>PLAN YOUR VISIT</Text>
+                  <Text style={styles.sectionTitle}>Come See Us</Text>
                 </View>
               </View>
-            </View>
+            </Reveal>
+            <Reveal from="zoom">
+              <View style={styles.visitCard}>
+                <Image source={require('../../assets/Signin.jpg')} style={styles.visitCardImage} resizeMode="cover" />
+                <View style={styles.visitCardBody}>
+                  <View style={styles.visitTopRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.visitEyebrow}>NATIONAL SHRINE OF OUR LADY OF SORROWS</Text>
+                      <Text style={styles.visitTitle}>Experience history{'\n'}in person.</Text>
+                    </View>
+                    <Float active={isActive !== false}>
+                      <View style={styles.visitLocationIcon}>
+                        <Ionicons name="location" size={22} color={C.gold} />
+                      </View>
+                    </Float>
+                  </View>
+
+                  <View style={styles.visitInfoGrid}>
+                    <View style={styles.visitInfoBlock}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
+                        <Ionicons name="location-outline" size={10} color="rgba(255,255,255,0.4)" />
+                        <Text style={styles.visitInfoLabel}>LOCATION</Text>
+                      </View>
+                      <Text style={styles.visitInfoValue}>National Shrine of Our Lady of Sorrows</Text>
+                    </View>
+                    <View style={styles.visitInfoBlock}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
+                        <Ionicons name="time-outline" size={10} color="rgba(255,255,255,0.4)" />
+                        <Text style={styles.visitInfoLabel}>HOURS</Text>
+                      </View>
+                      <Text style={styles.visitInfoValue}>8:00 AM – 5:00 PM{'\n'}Daily · Free Entry</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      style={[styles.visitBtn, { flex: 1, backgroundColor: C.gold }]}
+                      onPress={openMapModal}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="navigate" size={16} color="#1A1510" />
+                      <Text style={styles.visitBtnText}>Directions</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.visitBtn, { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }]}
+                      onPress={() => openVisitInfoModal()}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="information-circle-outline" size={16} color="#fff" />
+                      <Text style={[styles.visitBtnText, { color: '#fff' }]}>Visit Info</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Reveal>
           </View>
         )}
 
@@ -2415,129 +2822,27 @@ export default function HomeScreen({ setNavbarVisible, isActive, onOpenScanner, 
             DEVOTIONAL GUIDE
         ══════════════════════════════════════════════════════ */}
         {!searchQuery && (
-          <View style={{ marginTop: 24 }}>
-            <View style={[styles.sectionHeader, { marginTop: 0 }]}>
-              <View>
-                <Text style={styles.sectionEyebrow}>PRAYER & REFLECTION</Text>
-                <Text style={styles.sectionTitle}>Devotional Guide</Text>
-              </View>
-            </View>
-
-            <View style={{ paddingHorizontal: 20, gap: 10 }}>
-
-              {/* ── Stations of the Cross (compact) ── */}
-              <TouchableOpacity
-                onPress={() => { setDevotionalInitial('stations'); setShowDevotional(true); }}
-                activeOpacity={0.92}
-                accessibilityRole="button"
-                accessibilityLabel="Open Stations of the Cross"
-                style={{
-                  borderRadius: 16,
-                  overflow: 'hidden',
-                  shadowColor: '#5A0A1A',
-                  shadowOpacity: 0.16,
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowRadius: 10,
-                  elevation: 4,
-                }}
-              >
-                <LinearGradient
-                  colors={['#7A1428', '#9B2335']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 12,
-                    paddingHorizontal: 14, paddingVertical: 12,
-                  }}
-                >
-                  <View style={{
-                    width: 42, height: 42, borderRadius: 21,
-                    backgroundColor: 'rgba(255,255,255,0.14)',
-                    borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.28)',
-                    alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    <Ionicons name="git-network-outline" size={20} color="#fff" />
-                  </View>
-
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ fontSize: 14.5, fontWeight: '900', color: '#fff', letterSpacing: -0.2 }}>
-                      Stations of the Cross
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Ionicons name="layers-outline" size={10} color="rgba(255,255,255,0.6)" />
-                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>
-                        14 stations · scripture & prayer
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
-                </LinearGradient>
-              </TouchableOpacity>
-
-              {/* ── Mysteries of the Rosary (compact) ── */}
-              <TouchableOpacity
-                onPress={() => { setDevotionalInitial('rosary'); setShowDevotional(true); }}
-                activeOpacity={0.92}
-                accessibilityRole="button"
-                accessibilityLabel="Open Mysteries of the Rosary"
-                style={{
-                  borderRadius: 16,
-                  overflow: 'hidden',
-                  shadowColor: '#7A5C00',
-                  shadowOpacity: 0.16,
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowRadius: 10,
-                  elevation: 4,
-                }}
-              >
-                <LinearGradient
-                  colors={['#6B4E08', '#8C6510']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 12,
-                    paddingHorizontal: 14, paddingVertical: 12,
-                  }}
-                >
-                  <View style={{
-                    width: 42, height: 42, borderRadius: 21,
-                    backgroundColor: 'rgba(255,255,255,0.14)',
-                    borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.28)',
-                    alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    <Ionicons name="ellipse-outline" size={20} color="#fff" />
-                  </View>
-
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ fontSize: 14.5, fontWeight: '900', color: '#fff', letterSpacing: -0.2 }}>
-                      Mysteries of the Rosary
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Ionicons name="layers-outline" size={10} color="rgba(255,255,255,0.6)" />
-                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>
-                        4 sets · 20 mysteries
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
-                </LinearGradient>
-              </TouchableOpacity>
-
-            </View>
-          </View>
+          <DevotionalGuideSection
+            ref={devotionalRef}
+            styles={styles}
+            accent={C.gold}
+            isActive={isActive !== false}
+            onOpen={(target) => { setDevotionalInitial(target); setShowDevotional(true); }}
+          />
         )}
 
         {/* ══════════════════════════════════════════════════════
             FOOTER
         ══════════════════════════════════════════════════════ */}
-        <View style={styles.footer}>
-          <Text style={styles.footerLogo}>ETurismo</Text>
-          <View style={styles.footerLine} />
-          <Text style={styles.footerCopyright}>© 2026 ETurismo · National Shrine of Our Lady of Sorrows{'\n'}Preserving Stories · Connecting Generations</Text>
-        </View>
+        <Reveal>
+          <View style={styles.footer}>
+            <Text style={styles.footerLogo}>ETurismo</Text>
+            <View style={styles.footerLine} />
+            <Text style={styles.footerCopyright}>© 2026 ETurismo · National Shrine of Our Lady of Sorrows{'\n'}Preserving Stories · Connecting Generations</Text>
+          </View>
+        </Reveal>
       </ScrollView>
+      </RevealContext.Provider>
       </Animated.View>
 
       {/* ══════════════════════════════════════════════════════

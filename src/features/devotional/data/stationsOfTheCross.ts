@@ -1,15 +1,20 @@
 export type Station = {
   number: number;
   title: string;
+  image: number;
   scripture: string;
   scriptureRef: string;
   reflection: string;
   prayer: string;
 };
 
+// Cover artwork for the screen intro banner
+export const STATIONS_COVER = require('../../../assets/stations/stations-cover.png');
+
 export const STATIONS_OF_THE_CROSS: Station[] = [
   {
     number: 1,
+    image: require('../../../assets/stations/station-01-condemned.png'),
     title: 'Jesus is condemned to death',
     scripture:
       '"Pilate said to them, "What shall I do with Jesus who is called Christ?" They all said, "Let him be crucified!"',
@@ -21,6 +26,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 2,
+    image: require('../../../assets/stations/station-02-takes-cross.png'),
     title: 'Jesus takes up his cross',
     scripture:
       '"And he went out, bearing his own cross, to the place called the place of a skull."',
@@ -32,6 +38,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 3,
+    image: require('../../../assets/stations/station-03-first-fall.png'),
     title: 'Jesus falls the first time',
     scripture:
       '"Surely he has borne our griefs and carried our sorrows."',
@@ -43,6 +50,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 4,
+    image: require('../../../assets/stations/station-04-meets-mother.png'),
     title: 'Jesus meets his mother Mary',
     scripture:
       '"And a sword will pierce your own soul too."',
@@ -54,6 +62,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 5,
+    image: require('../../../assets/stations/station-05-simon-helps.png'),
     title: 'Simon of Cyrene helps Jesus carry the cross',
     scripture:
       '"They compelled a man named Simon of Cyrene to carry his cross."',
@@ -65,6 +74,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 6,
+    image: require('../../../assets/stations/station-06-veronica.png'),
     title: 'Veronica wipes the face of Jesus',
     scripture:
       '"Blessed are the pure in heart, for they shall see God."',
@@ -76,6 +86,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 7,
+    image: require('../../../assets/stations/station-07-second-fall.png'),
     title: 'Jesus falls the second time',
     scripture:
       '"He was despised and rejected by men; a man of sorrows and acquainted with grief."',
@@ -87,6 +98,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 8,
+    image: require('../../../assets/stations/station-08-women-of-jerusalem.png'),
     title: 'Jesus speaks to the women of Jerusalem',
     scripture:
       '"Daughters of Jerusalem, do not weep for me, but weep for yourselves and for your children."',
@@ -98,6 +110,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 9,
+    image: require('../../../assets/stations/station-09-third-fall.png'),
     title: 'Jesus falls the third time',
     scripture:
       '"Though he falls, he shall not be cast headlong, for the Lord upholds his hand."',
@@ -109,6 +122,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 10,
+    image: require('../../../assets/stations/station-10-stripped.png'),
     title: 'Jesus is stripped of his garments',
     scripture:
       '"They divided his garments among them by casting lots."',
@@ -120,6 +134,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 11,
+    image: require('../../../assets/stations/station-11-nailed.png'),
     title: 'Jesus is nailed to the cross',
     scripture:
       '"Father, forgive them, for they know not what they do."',
@@ -131,6 +146,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 12,
+    image: require('../../../assets/stations/station-12-dies.png'),
     title: 'Jesus dies on the cross',
     scripture:
       '"And Jesus uttered a loud cry and breathed his last."',
@@ -142,6 +158,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 13,
+    image: require('../../../assets/stations/station-13-taken-down.png'),
     title: 'Jesus is taken down from the cross',
     scripture:
       '"He himself bore our sins in his body on the tree."',
@@ -153,6 +170,7 @@ export const STATIONS_OF_THE_CROSS: Station[] = [
   },
   {
     number: 14,
+    image: require('../../../assets/stations/station-14-tomb.png'),
     title: 'Jesus is laid in the tomb',
     scripture:
       '"He made his grave with the wicked and with a rich man in his death."',

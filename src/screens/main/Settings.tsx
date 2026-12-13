@@ -1,7 +1,7 @@
 import React from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, ImageBackground, Alert,
+  View, Text,
+  StyleSheet, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommonActions, useNavigation } from '@react-navigation/native';
@@ -12,6 +12,7 @@ import { supabase } from '../../services/supabase';
 import { useAppTheme } from '../../context/ThemeContext';
 import { useAppContext } from '../../context/AppContext';
 import { THEMES } from '../../constants/themes';
+import { Enter, Reveal, RevealScrollView, HeroBackdrop, Press, Pop, GrowLine } from '../../features/motion';
 
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return {
@@ -40,8 +41,9 @@ function Row({ icon, iconBg, iconColor, label, sublabel, value, badge, onPress, 
   const ic = iconColor || (danger ? C.crimson : C.gold);
   const bg = iconBg || (danger ? 'rgba(231,76,60,0.1)' : C.goldSoft);
   return (
-    <TouchableOpacity
+    <Press
       onPress={onPress}
+      scaleTo={0.985}
       activeOpacity={0.7}
       style={{
         flexDirection: 'row', alignItems: 'center',
@@ -67,18 +69,18 @@ function Row({ icon, iconBg, iconColor, label, sublabel, value, badge, onPress, 
         )}
         <Ionicons name="chevron-forward" size={14} color={danger ? C.crimson : C.inkDim} />
       </View>
-    </TouchableOpacity>
+    </Press>
   );
 }
 
-function SectionCard({ title, icon, children, C }: { title: string; icon: string; children: React.ReactNode; C: ReturnType<typeof buildC> }) {
+function SectionCard({ title, icon, children, C, index = 0 }: { title: string; icon: string; children: React.ReactNode; C: ReturnType<typeof buildC>; index?: number }) {
   return (
-    <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
+    <Reveal index={index} from="bottom" style={{ paddingHorizontal: 16, marginTop: 16 }}>
       {/* Section header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-        <View style={{ width: 20, height: 20, borderRadius: 6, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Pop delay={150 + index * 70} style={{ width: 20, height: 20, borderRadius: 6, backgroundColor: C.goldSoft, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={icon as any} size={11} color={C.gold} />
-        </View>
+        </Pop>
         <Text style={{ fontSize: 8.5, fontWeight: '800', letterSpacing: 2, color: C.gold }}>{title}</Text>
         <View style={{ flex: 1, height: 1, backgroundColor: C.border }} />
       </View>
@@ -86,7 +88,7 @@ function SectionCard({ title, icon, children, C }: { title: string; icon: string
       <View style={{ backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, overflow: 'hidden' }}>
         {children}
       </View>
-    </View>
+    </Reveal>
   );
 }
 
@@ -140,64 +142,60 @@ export default function Settings({ navigation }: any) {
   return (
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+      <RevealScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
         {/* ── Hero Header ── */}
-        <ImageBackground
-          source={require('../../assets/Signin.jpg')}
-          style={s.hero}
-          imageStyle={{ opacity: 0.1, resizeMode: 'cover' }}
-        >
+        <HeroBackdrop source={require('../../assets/Signin.jpg')} style={s.hero} imageOpacity={0.1}>
           <LinearGradient
             colors={['rgba(255,252,248,0.95)', 'rgba(255,252,248,0.85)']}
             style={StyleSheet.absoluteFill}
           />
-          <View style={s.header}>
-            <TouchableOpacity
+          <Enter from="top" distance={14} delay={80} style={s.header}>
+            <Press
               onPress={() => navigation?.goBack()}
               style={s.backBtn}
               activeOpacity={0.7}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
               <Ionicons name="chevron-back" size={18} color={C.ink} />
-            </TouchableOpacity>
+            </Press>
             <Text style={s.pageTitle}>Settings</Text>
             <View style={{ width: 34 }} />
-          </View>
-          <View style={s.heroContent}>
+          </Enter>
+          <Enter from="left" delay={220} style={s.heroContent}>
             <Text style={s.heroEyebrow}>PREFERENCES & CONFIGURATION</Text>
             <Text style={s.heroTitle}>Your Settings</Text>
             <View style={s.heroRule}>
-              <View style={s.heroRuleLine} />
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.gold }} />
-              <View style={s.heroRuleLine} />
+              <GrowLine style={s.heroRuleLine} delay={600} />
+              <Pop delay={900} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.gold }} />
+              <GrowLine style={s.heroRuleLine} delay={600} />
             </View>
-          </View>
-        </ImageBackground>
+          </Enter>
+        </HeroBackdrop>
 
         {/* ── ACCOUNT ── */}
-        <SectionCard title="ACCOUNT" icon="person-outline" C={C}>
+        <SectionCard index={1} title="ACCOUNT" icon="person-outline" C={C}>
           <Row C={C} icon="person-outline" label="Personal Information" sublabel="Name, phone number" onPress={() => nav('PersonalInfo')} />
           <Row C={C} icon="shield-outline" label="Password & Security" sublabel="Change your password" onPress={() => nav('PasswordSecurity')} isLast />
         </SectionCard>
 
         {/* ── APPEARANCE ── */}
-        <SectionCard title="APPEARANCE" icon="color-palette-outline" C={C}>
+        <SectionCard index={2} title="APPEARANCE" icon="color-palette-outline" C={C}>
           <Row C={C} icon="color-palette-outline" label="Theme" sublabel="App colour scheme" value={THEME_LABELS[themeId] ?? 'Light'} onPress={() => nav('Theme')} isLast />
         </SectionCard>
 
         {/* ── PREFERENCES ── */}
-        <SectionCard title="PREFERENCES" icon="options-outline" C={C}>
+        <SectionCard index={3} title="PREFERENCES" icon="options-outline" C={C}>
           <Row C={C} icon="notifications-outline" label="Push Notifications" value="On" onPress={() => nav('Notifications')} isLast />
         </SectionCard>
 
         {/* ── ACTIVITY ── */}
-        <SectionCard title="ACTIVITY" icon="time-outline" C={C}>
+        <SectionCard index={4} title="ACTIVITY" icon="time-outline" C={C}>
           <Row C={C} icon="time-outline" label="Visit History" sublabel="Artifacts you've explored" onPress={() => nav('VisitHistory')} isLast />
         </SectionCard>
 
         {/* ── SHRINE INFO ── */}
-        <SectionCard title="SHRINE INFO" icon="business-outline" C={C}>
+        <SectionCard index={5} title="SHRINE INFO" icon="business-outline" C={C}>
           <Row C={C}
             icon="time-outline" iconBg="rgba(46,204,113,0.1)" iconColor="#27AE60"
             label="Hours & Admission" sublabel="Opening hours, free entry"
@@ -209,21 +207,21 @@ export default function Settings({ navigation }: any) {
         </SectionCard>
 
         {/* ── ABOUT ── */}
-        <SectionCard title="ABOUT" icon="information-circle-outline" C={C}>
+        <SectionCard index={6} title="ABOUT" icon="information-circle-outline" C={C}>
           <Row C={C} icon="information-circle-outline" label="App Version" value="2.0.0" onPress={() => {}} />
           <Row C={C} icon="star-outline" label="Sacred Heritage" value="© 2026" onPress={() => {}} isLast />
         </SectionCard>
 
         {/* ── Logout ── */}
-        <View style={s.logoutSection}>
-          <TouchableOpacity onPress={handleLogout} style={s.logoutBtn} activeOpacity={0.8}>
+        <Reveal index={7} style={s.logoutSection}>
+          <Press onPress={handleLogout} style={s.logoutBtn} scaleTo={0.97} activeOpacity={0.8}>
             <Ionicons name="log-out-outline" size={18} color={C.crimson} />
             <Text style={s.logoutTxt}>Sign Out</Text>
-          </TouchableOpacity>
-        </View>
+          </Press>
+        </Reveal>
 
         <Text style={s.version}>Heritage Collection · v2.0.0</Text>
-      </ScrollView>
+      </RevealScrollView>
     </SafeAreaView>
   );
 } 

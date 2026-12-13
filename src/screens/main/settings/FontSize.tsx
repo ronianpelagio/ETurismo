@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView, ImageBackground,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useAppTheme } from '../../../context/ThemeContext';
 import { useAppContext, FontSizeLevel, FONT_SCALE } from '../../../context/AppContext';
 import { THEMES } from '../../../constants/themes';
+import { Enter, HeroBackdrop, Press, Pop } from '../../../features/motion';
 
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return {
@@ -71,36 +72,33 @@ export default function FontSizeScreen({ navigation }: any) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
 
         {/* ── Header ── */}
-        <ImageBackground
-          source={require('../../../assets/Signin.jpg')}
-          style={{ paddingBottom: 8 }}
-          imageStyle={{ opacity: 0.1, resizeMode: 'cover' }}
-        >
+        <HeroBackdrop source={require('../../../assets/Signin.jpg')} style={{ paddingBottom: 8 }} imageOpacity={0.1}>
           <LinearGradient
             colors={['rgba(255,252,248,0.95)', 'rgba(255,252,248,0.85)']}
             style={StyleSheet.absoluteFill}
           />
-          <View style={s.header}>
-            <TouchableOpacity onPress={() => navigation?.goBack()} style={s.backBtn} activeOpacity={0.7}>
+          <Enter from="top" distance={14} delay={80} style={s.header}>
+            <Press onPress={() => navigation?.goBack()} style={s.backBtn} activeOpacity={0.7}>
               <Ionicons name="arrow-back" size={20} color={C.ink} />
-            </TouchableOpacity>
+            </Press>
             <Text style={s.pageTitle}>Text Size</Text>
             <View style={{ width: 40 }} />
-          </View>
-          <View style={s.heroContent}>
+          </Enter>
+          <Enter from="left" delay={220} style={s.heroContent}>
             <Text style={s.eyebrow}>ACCESSIBILITY</Text>
             <Text style={s.heroTitle}>Choose Text{'\n'}Size</Text>
-          </View>
-        </ImageBackground>
+          </Enter>
+        </HeroBackdrop>
 
         {/* ── Options ── */}
         <View style={s.body}>
-          {OPTIONS.map(opt => {
+          {OPTIONS.map((opt, optIndex) => {
             const isActive = selected === opt.level;
             const scale = FONT_SCALE[opt.level];
             return (
-              <TouchableOpacity
-                key={opt.level}
+              <Enter key={opt.level} index={optIndex} delay={350}>
+              <Press
+                scaleTo={0.975}
                 style={[s.card, {
                   borderColor: isActive ? C.gold : C.border,
                   backgroundColor: isActive ? C.goldSoft : C.surface,
@@ -111,16 +109,16 @@ export default function FontSizeScreen({ navigation }: any) {
                 <View style={s.cardInner}>
                   {/* Top row */}
                   <View style={s.cardTop}>
-                    <View style={[s.iconBox, { backgroundColor: isActive ? C.gold : C.border }]}>
+                    <Pop trigger={isActive} from={0.8} style={[s.iconBox, { backgroundColor: isActive ? C.gold : C.border }]}>
                       <Ionicons name={opt.icon as any} size={22} color={isActive ? '#fff' : C.inkMid} />
-                    </View>
+                    </Pop>
                     <View style={s.labelBlock}>
                       <Text style={[s.label, { color: C.ink, fontSize: 16 * scale }]}>{opt.label}</Text>
                       <Text style={[s.subtitle, { color: C.inkDim }]}>{opt.subtitle}</Text>
                     </View>
-                    <View style={[s.checkCircle, { borderColor: isActive ? C.gold : C.border, backgroundColor: isActive ? C.gold : 'transparent' }]}>
+                    <Pop trigger={isActive} from={0.5} style={[s.checkCircle, { borderColor: isActive ? C.gold : C.border, backgroundColor: isActive ? C.gold : 'transparent' }]}>
                       {isActive && <Ionicons name="checkmark" size={13} color="#fff" />}
-                    </View>
+                    </Pop>
                   </View>
 
                   {/* Preview text */}
@@ -130,13 +128,15 @@ export default function FontSizeScreen({ navigation }: any) {
                     </Text>
                   </View>
                 </View>
-              </TouchableOpacity>
+              </Press>
+              </Enter>
             );
           })}
         </View>
 
         {/* ── Apply button ── */}
-        <TouchableOpacity
+        <Enter delay={700}>
+        <Press
           style={[s.applyBtn, { backgroundColor: selected !== fontSizeLevel ? C.gold : C.border }]}
           onPress={apply}
           disabled={saving || selected === fontSizeLevel}
@@ -145,11 +145,14 @@ export default function FontSizeScreen({ navigation }: any) {
           <Text style={[s.applyTxt, { color: selected !== fontSizeLevel ? '#fff' : C.inkDim }]}>
             {saving ? 'Applying…' : selected === fontSizeLevel ? 'Already applied' : 'Apply Text Size'}
           </Text>
-        </TouchableOpacity>
+        </Press>
+        </Enter>
 
-        <Text style={s.note}>
-          Text size affects artifact descriptions and labels throughout the app.
-        </Text>
+        <Enter delay={800} from="fade">
+          <Text style={s.note}>
+            Text size affects artifact descriptions and labels throughout the app.
+          </Text>
+        </Enter>
       </ScrollView>
     </SafeAreaView>
   );

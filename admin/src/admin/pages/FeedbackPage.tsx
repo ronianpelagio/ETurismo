@@ -1,3 +1,4 @@
+/* eslint-disable prettier/prettier */
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
@@ -27,11 +28,12 @@ import PrintReportModal, { PrintRange } from "../components/PrintReportModal";
 import { supabase } from "../services/supabase";
 import { TourFeedbackRow } from "../types";
 import {
-  analyzeSentiment,
+  getTourFeedbackSentiment,
   Sentiment,
   SENTIMENT_STYLES,
 } from "../utils/sentiment";
 import { startOfNextUtcDay, startOfUtcDay } from "../utils/dateTime";
+import { printFeedbackReport } from "../utils/printFeedbackReport";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -54,32 +56,8 @@ type FeedbackSummary = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/**
- * Effective sentiment for a feedback row.
- *
- * Rules (in order):
- *   1. Profanity in the comment → ALWAYS "negative", even when the stored
- *      sentiment (from the remote API) says otherwise.
- *   2. Stored sentiment when present (it was computed from the comment).
- *   3. Local classifier on the comment text, or null when there is no comment.
- *
- * Sentiment derives ONLY from the visitor's comment (highlights) — never
- * from suggestions, ratings, or the recommend flag.
- */
-function getEffectiveFeedbackSentiment(
-  row: TourFeedbackRow,
-): Sentiment | null {
-  const comment = row.highlights ?? "";
-
-  if (!comment.trim()) {
-    return null;
-  }
-
-  const local = analyzeSentiment(comment);
-  if (local.profane) return "negative";
-
-  return row.sentiment ?? local.sentiment;
-}
+const getEffectiveFeedbackSentiment = (row: TourFeedbackRow) =>
+  getTourFeedbackSentiment(row.highlights, row.suggestions, row.sentiment);
 
 const VISIT_TYPE_LABELS: Record<string, string> = {
   solo: "Solo",
@@ -91,6 +69,21 @@ const VISIT_TYPE_LABELS: Record<string, string> = {
 
 const VISIT_TYPES = ["", "solo", "couple", "family", "group", "school"];
 const FEEDBACK_PER_PAGE = 10;
+const REPORT_BATCH_SIZE = 1000; // Supabase returns at most 1000 rows per request
+
+const matchesSearch = (row: TourFeedbackRow, search: string) => {
+  const q = search.trim().toLowerCase();
+  if (!q) return true;
+  return [row.highlights, row.suggestions, row.visit_type].some((value) =>
+    (value ?? "").toLowerCase().includes(q),
+  );
+};
+
+const SORT_LABELS: Record<SortField, string> = {
+  submitted_at: "Date submitted",
+  overall_rating: "Overall rating",
+  total_artifacts: "Artifacts explored",
+};
 
 function StarRow({ rating }: { rating: number }) {
   return (
@@ -187,7 +180,6 @@ export default function FeedbackPage() {
 
   // ── Print report modal ──────────────────────────────────────────────────────
   const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printRange, setPrintRange] = useState<PrintRange | null>(null);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FeedbackFilter>({
@@ -204,32 +196,39 @@ export default function FeedbackPage() {
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
 
+  // Shared by the on-screen table and the printed report
+  const buildQuery = useCallback(
+    (dateRange?: PrintRange) => {
+      let query = supabase
+        .from("tour_feedback")
+        .select(
+          "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, sentiment, would_recommend, total_artifacts, submitted_at",
+        )
+        .order(sortField, { ascending: sortDir === "asc" });
+
+      if (filter.rating !== null)
+        query = query.eq("overall_rating", filter.rating);
+      if (filter.recommend !== null)
+        query = query.eq("would_recommend", filter.recommend);
+      if (filter.visitType) query = query.eq("visit_type", filter.visitType);
+
+      if (dateRange) {
+        query = query
+          .gte("submitted_at", startOfUtcDay(dateRange.from))
+          .lt("submitted_at", startOfNextUtcDay(dateRange.to));
+      }
+
+      return query;
+    },
+    [sortField, sortDir, filter],
+  );
+
   const fetchFeedback = useCallback(
-    async (dateRange?: PrintRange | null) => {
+    async () => {
       setLoading(true);
       setError(null);
       try {
-        let query = supabase
-          .from("tour_feedback")
-          .select(
-            "id, user_id, overall_rating, visit_type, heard_from, highlights, suggestions, sentiment, would_recommend, total_artifacts, submitted_at",
-          )
-          .order(sortField, { ascending: sortDir === "asc" });
-
-        if (filter.rating !== null)
-          query = query.eq("overall_rating", filter.rating);
-        if (filter.recommend !== null)
-          query = query.eq("would_recommend", filter.recommend);
-        if (filter.visitType) query = query.eq("visit_type", filter.visitType);
-
-        // Apply date range from print modal when present
-        if (dateRange) {
-          query = query
-            .gte("submitted_at", startOfUtcDay(dateRange.from))
-            .lt("submitted_at", startOfNextUtcDay(dateRange.to));
-        }
-
-        const { data, error: qErr } = await query;
+        const { data, error: qErr } = await buildQuery();
         if (qErr) throw qErr;
 
         const allRows = (data ?? []) as TourFeedbackRow[];
@@ -248,34 +247,84 @@ export default function FeedbackPage() {
 
         setSummary({ total, avgRating, recommendPct, last7d });
         setRows(allRows);
-        return true;
       } catch (err: any) {
         setError(err?.message || "Unable to load feedback.");
-        return false;
       } finally {
         setLoading(false);
       }
     },
-    [sortField, sortDir, filter],
+    [buildQuery],
   );
 
   useEffect(() => {
     fetchFeedback();
   }, [fetchFeedback]);
 
+  // ── Print report ───────────────────────────────────────────────────────────
+
+  // Fetches its own rows so printing never changes what is shown on screen
+  const handlePrint = async (range: PrintRange) => {
+    setShowPrintModal(false);
+    setError(null);
+    try {
+      const all: TourFeedbackRow[] = [];
+      for (let start = 0; ; start += REPORT_BATCH_SIZE) {
+        const { data, error: qErr } = await buildQuery(range)
+          .order("id")
+          .range(start, start + REPORT_BATCH_SIZE - 1);
+        if (qErr) throw qErr;
+        all.push(...((data ?? []) as TourFeedbackRow[]));
+        if ((data?.length ?? 0) < REPORT_BATCH_SIZE) break;
+      }
+
+      const reportRows = all.filter(
+        (r) =>
+          matchesSearch(r, search) &&
+          (sentimentFilter === "all" ||
+            getEffectiveFeedbackSentiment(r) === sentimentFilter),
+      );
+
+      const filters: { label: string; value: string }[] = [];
+      if (filter.rating !== null)
+        filters.push({ label: "Rating", value: `${filter.rating} of 5` });
+      if (filter.recommend !== null)
+        filters.push({
+          label: "Would recommend",
+          value: filter.recommend ? "Yes" : "No",
+        });
+      if (filter.visitType)
+        filters.push({
+          label: "Visit type",
+          value: VISIT_TYPE_LABELS[filter.visitType] ?? filter.visitType,
+        });
+      if (sentimentFilter !== "all")
+        filters.push({
+          label: "Sentiment",
+          value: SENTIMENT_STYLES[sentimentFilter].label,
+        });
+      if (search.trim())
+        filters.push({ label: "Search", value: `"${search.trim()}"` });
+
+      const { data: auth } = await supabase.auth.getUser();
+
+      printFeedbackReport({
+        rows: reportRows,
+        periodLabel: range.label,
+        dateFrom: range.from,
+        dateTo: range.to,
+        filters,
+        sortLabel: `${SORT_LABELS[sortField]} (${sortDir === "asc" ? "ascending" : "descending"})`,
+        preparedBy: auth?.user?.user_metadata?.full_name ?? auth?.user?.email,
+      });
+    } catch (err: any) {
+      setError(err?.message || "Unable to prepare the report.");
+    }
+  };
+
   // ── Filtered rows (client-side search) ────────────────────────────────────
 
   const visible = useMemo(() => {
-    let list = search.trim()
-      ? rows.filter((r) => {
-          const q = search.toLowerCase();
-          return (
-            (r.highlights ?? "").toLowerCase().includes(q) ||
-            (r.suggestions ?? "").toLowerCase().includes(q) ||
-            r.visit_type.toLowerCase().includes(q)
-          );
-        })
-      : rows;
+    let list = rows.filter((r) => matchesSearch(r, search));
 
     if (sentimentFilter !== "all") {
       list = list.filter((r) => {
@@ -289,16 +338,7 @@ export default function FeedbackPage() {
 
   // sentiment counts for filter pill labels
   const sentimentCounts = useMemo(() => {
-    const base = search.trim()
-      ? rows.filter((r) => {
-          const q = search.toLowerCase();
-          return (
-            (r.highlights ?? "").toLowerCase().includes(q) ||
-            (r.suggestions ?? "").toLowerCase().includes(q) ||
-            r.visit_type.toLowerCase().includes(q)
-          );
-        })
-      : rows;
+    const base = rows.filter((r) => matchesSearch(r, search));
     const counts = { positive: 0, neutral: 0, negative: 0 };
     base.forEach((r) => {
       const sentiment = getEffectiveFeedbackSentiment(r);
@@ -354,60 +394,6 @@ export default function FeedbackPage() {
 
   return (
     <div className="feedback-page-root">
-      {/* ── Print-only report header ──────────────────────────────────────── */}
-      <div className="hidden print:block mb-8 border-b-2 border-gray-800 pb-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-              ETurismo
-            </h1>
-            <p className="text-lg font-semibold text-gray-700 mt-0.5">
-              Tour Feedback Report
-            </p>
-            <p className="text-sm text-gray-500 mt-1">
-              Generated {new Date().toLocaleString()}
-              {printRange ? ` · ${printRange.label}` : ""}
-            </p>
-            {printRange && (
-              <p className="text-xs text-gray-400 mt-0.5">
-                Date range: {printRange.from} → {printRange.to}
-              </p>
-            )}
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-semibold text-gray-700">Summary</div>
-            <table className="mt-1 text-xs text-gray-600 text-right">
-              <tbody>
-                <tr>
-                  <td className="pr-3 text-left font-medium">
-                    Total Submissions
-                  </td>
-                  <td>{summary.total.toLocaleString()}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">Avg. Rating</td>
-                  <td>
-                    {summary.avgRating
-                      ? summary.avgRating.toFixed(1) + " / 5"
-                      : "—"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">
-                    Would Recommend
-                  </td>
-                  <td>{summary.total ? `${summary.recommendPct}%` : "—"}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">This Week</td>
-                  <td>{summary.last7d.toLocaleString()}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
       <PageHeader
         eyebrow={t("feedback.eyebrow")}
         title={t("feedback.title")}
@@ -855,79 +841,12 @@ export default function FeedbackPage() {
         )}
       </Card>
 
-      {/* ── Print-only feedback table ─────────────────────────────────────── */}
-      <div className="hidden print:block mt-8">
-        <h2 className="text-base font-bold text-gray-900 mb-3 border-b border-gray-300 pb-2">
-          Feedback Records ({visible.length} entries)
-        </h2>
-        <table className="w-full text-xs border-collapse">
-          <thead>
-            <tr className="border-b-2 border-gray-800 text-left">
-              <th className="py-2 pr-3 font-semibold text-gray-700">Date</th>
-              <th className="py-2 pr-3 font-semibold text-gray-700">Rating</th>
-              <th className="py-2 pr-3 font-semibold text-gray-700">
-                Visit Type
-              </th>
-              <th className="py-2 pr-3 font-semibold text-gray-700">
-                Recommend
-              </th>
-              <th className="py-2 pr-3 font-semibold text-gray-700">
-                Artifacts
-              </th>
-              <th className="py-2 font-semibold text-gray-700">Comments</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((fb) => (
-              <tr key={fb.id} className="border-b border-gray-100">
-                <td className="py-1.5 pr-3 text-gray-600 whitespace-nowrap">
-                  {new Date(fb.submitted_at).toLocaleDateString()}
-                </td>
-                <td className="py-1.5 pr-3 font-semibold text-gray-800">
-                  {fb.overall_rating} ★
-                </td>
-                <td className="py-1.5 pr-3 capitalize text-gray-600">
-                  {fb.visit_type}
-                </td>
-                <td className="py-1.5 pr-3 text-gray-600">
-                  {fb.would_recommend ? "Yes" : "No"}
-                </td>
-                <td className="py-1.5 pr-3 text-gray-600">
-                  {fb.total_artifacts}
-                </td>
-                <td className="py-1.5 text-gray-600 max-w-[220px]">
-                  {[fb.highlights, fb.suggestions]
-                    .filter(Boolean)
-                    .join(" · ") || "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* ── Print styles ───────────────────────────────────────────────────── */}
-      <style>{`
-        @media print {
-          body { font-size: 11px; }
-          .feedback-page-root { padding: 0; }
-          header, aside, nav, [data-sidebar] { display: none !important; }
-          .print\\:hidden { display: none !important; }
-        }
-      `}</style>
-
       {/* ── Print Report Modal ─────────────────────────────────────────────── */}
       <PrintReportModal
         open={showPrintModal}
         title={t("feedback.printFeedback")}
         onClose={() => setShowPrintModal(false)}
-        onPrint={async (range) => {
-          setPrintRange(range);
-          setShowPrintModal(false);
-          // Re-fetch rows filtered to the chosen date range, then print
-          const loaded = await fetchFeedback(range);
-          if (loaded) setTimeout(() => window.print(), 100);
-        }}
+        onPrint={handlePrint}
       />
     </div>
   );

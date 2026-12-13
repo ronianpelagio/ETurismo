@@ -13,6 +13,7 @@ import {
   syncPushToken,
 } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabase';
+import { Enter } from '../../../features/motion';
 
 import Constants from 'expo-constants';
 const IS_EXPO_GO = Constants.appOwnership === 'expo';
@@ -169,7 +170,10 @@ export default function Notifications({ navigation }: any) {
       description="Control tour reminders and important ETurismo updates."
       icon="notifications-outline"
     >
-      <SectionLabel C={C}>NOTIFICATION CHANNELS</SectionLabel>
+      <Enter from="left" distance={16}>
+        <SectionLabel C={C}>NOTIFICATION CHANNELS</SectionLabel>
+      </Enter>
+      <Enter index={1} delay={100}>
       <PreferenceCard C={C}>
         <TogglePreference
           C={C}
@@ -190,6 +194,7 @@ export default function Notifications({ navigation }: any) {
           disabled={loading || saving}
         />  
       </PreferenceCard>
+      </Enter>
     </SettingsPageShell>
   );
 }

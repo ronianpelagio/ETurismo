@@ -1,3 +1,4 @@
+/* eslint-disable prettier/prettier */
 import React, { useEffect, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
@@ -51,6 +52,7 @@ import {
 } from "./dashboardData";
 import { supabase } from "../services/supabase";
 import { useTheme } from "@/utils/theme";
+import { printDashboardReport } from "../utils/printDashboardReport";
 
 const defaultStats: DashboardStats = {
   artifacts: 0,
@@ -133,7 +135,6 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
 
   // ── Print report modal ──────────────────────────────────────────────────────
   const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printRange, setPrintRange] = useState<PrintRange | null>(null);
 
   // ── Date range state ────────────────────────────────────────────────────────
   const [rangePreset, setRangePreset] = useState<RangePreset>("7d");
@@ -160,10 +161,8 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
       setStats(s);
       setDemographics(d);
       setFeedbackStats(f);
-      return true;
     } catch (err: any) {
       setError(err?.message || "Unable to load dashboard.");
-      return false;
     } finally {
       setLoading(false);
     }
@@ -199,6 +198,33 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
   };
 
   const handleRefresh = () => load(fromDate);
+
+  // Fetches its own data so printing never changes what is shown on screen
+  const handlePrint = async (range: PrintRange) => {
+    setShowPrintModal(false);
+    setError(null);
+    try {
+      const [s, d, f, auth] = await Promise.all([
+        fetchDashboardStats(range.from, range.to),
+        fetchUserDemographics(range.from, range.to),
+        fetchTourFeedbackStats(range.from, range.to),
+        supabase.auth.getUser(),
+      ]);
+      const user = auth.data?.user;
+
+      printDashboardReport({
+        stats: s,
+        demographics: d,
+        feedback: f,
+        periodLabel: range.label,
+        dateFrom: range.from,
+        dateTo: range.to,
+        preparedBy: user?.user_metadata?.full_name ?? user?.email,
+      });
+    } catch (err: any) {
+      setError(err?.message || "Unable to prepare the report.");
+    }
+  };
 
   const chartData = stats.visitorsTrend.map((p) => ({
     date: p.date.slice(5),
@@ -273,343 +299,22 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
         description={t("dashboard.description")}
       />
 
-      {/* ── Print-only report header ──────────────────────────────────────── */}
-      <div className="hidden print:block mb-8 border-b-2 border-gray-800 pb-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-              ETurismo
-            </h1>
-            <p className="text-lg font-semibold text-gray-700 mt-0.5">
-              Dashboard Analytics Report
-            </p>
-            <p className="text-sm text-gray-500 mt-1">
-              Generated {new Date().toLocaleString()} · Period:{" "}
-              {printRange?.label ?? rangeLabelMap[rangePreset]}
-            </p>
-            {printRange && (
-              <p className="text-xs text-gray-400 mt-0.5">
-                Date range: {printRange.from} → {printRange.to}
-              </p>
-            )}
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-semibold text-gray-700">Summary</div>
-            <table className="mt-1 text-xs text-gray-600 text-right">
-              <tbody>
-                <tr>
-                  <td className="pr-3 text-left font-medium">Total Visitors</td>
-                  <td>{stats.totalVisitors.toLocaleString()}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">Artifacts</td>
-                  <td>{stats.artifacts.toLocaleString()}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">Avg. Rating</td>
-                  <td>
-                    {stats.averageRating ? stats.averageRating.toFixed(1) : "—"}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-left font-medium">Tour Feedback</td>
-                  <td>{feedbackStats.totalSubmissions.toLocaleString()}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Print-only demographics section ──────────────────────────────── */}
-      <div className="hidden print:block mb-8">
-        <h2 className="text-lg font-bold text-gray-900 mb-4 border-b border-gray-300 pb-2">
-          Visitor Demographics
-        </h2>
-        <div className="grid grid-cols-3 gap-6">
-          {/* Gender */}
-          <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider">
-              Gender
-            </h3>
-            <table className="w-full text-xs">
-              <tbody>
-                {[
-                  { label: "Male", value: demographics.gender.male },
-                  { label: "Female", value: demographics.gender.female },
-                  { label: "Other", value: demographics.gender.other },
-                ].map((r) => {
-                  const pct = genderTotal
-                    ? Math.round((r.value / genderTotal) * 100)
-                    : 0;
-                  return (
-                    <tr key={r.label} className="border-b border-gray-100">
-                      <td className="py-1.5 font-medium text-gray-700 w-24">
-                        {r.label}
-                      </td>
-                      <td className="py-1.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-gray-100 rounded overflow-hidden">
-                            <div
-                              className="h-full bg-gray-800 rounded"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="tabular-nums text-gray-600 w-8 text-right">
-                            {pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums text-gray-500 pl-2">
-                        {r.value}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Age groups */}
-          <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider">
-              Age Groups
-            </h3>
-            <table className="w-full text-xs">
-              <tbody>
-                {ageData.map((r) => {
-                  const pct = ageTotal
-                    ? Math.round((r.value / ageTotal) * 100)
-                    : 0;
-                  return (
-                    <tr key={r.label} className="border-b border-gray-100">
-                      <td className="py-1.5 font-medium text-gray-700 w-16">
-                        {r.label}
-                      </td>
-                      <td className="py-1.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-gray-100 rounded overflow-hidden">
-                            <div
-                              className="h-full bg-gray-800 rounded"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="tabular-nums text-gray-600 w-8 text-right">
-                            {pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums text-gray-500 pl-2">
-                        {r.value}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Regions */}
-          <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider">
-              Visitor Locations
-            </h3>
-            <table className="w-full text-xs">
-              <tbody>
-                {regionRows.slice(0, 8).map((r) => {
-                  const regionTotal = regionRows.reduce(
-                    (s, x) => s + x.count,
-                    0,
-                  );
-                  const pct = regionTotal
-                    ? Math.round((r.count / regionTotal) * 100)
-                    : 0;
-                  return (
-                    <tr key={r.region} className="border-b border-gray-100">
-                      <td className="py-1.5 font-medium text-gray-700 max-w-[120px] truncate">
-                        {shortRegionLabel(r.region)}
-                      </td>
-                      <td className="py-1.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-gray-100 rounded overflow-hidden">
-                            <div
-                              className="h-full bg-gray-800 rounded"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="tabular-nums text-gray-600 w-8 text-right">
-                            {pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums text-gray-500 pl-2">
-                        {r.count}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Print-only tour feedback section ─────────────────────────────── */}
-      <div className="hidden print:block mb-8">
-        <h2 className="text-lg font-bold text-gray-900 mb-4 border-b border-gray-300 pb-2">
-          Tour Feedback Summary
-        </h2>
-        <div className="grid grid-cols-4 gap-4 mb-6">
-          {[
-            {
-              label: "Total Feedback",
-              value: feedbackStats.totalSubmissions.toLocaleString(),
-            },
-            {
-              label: "Avg. Tour Rating",
-              value: feedbackStats.avgRating
-                ? `${feedbackStats.avgRating.toFixed(1)} / 5`
-                : "—",
-            },
-            {
-              label: "Would Recommend",
-              value: feedbackStats.recommendPct
-                ? `${feedbackStats.recommendPct}%`
-                : "—",
-            },
-            {
-              label: "Avg. Artifacts Explored",
-              value: feedbackStats.avgArtifactsExplored
-                ? feedbackStats.avgArtifactsExplored.toFixed(1)
-                : "—",
-            },
-          ].map((s) => (
-            <div
-              key={s.label}
-              className="border border-gray-200 rounded-lg p-3"
-            >
-              <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-1">
-                {s.label}
-              </div>
-              <div className="text-xl font-bold text-gray-900">{s.value}</div>
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-6">
-          {/* Rating distribution */}
-          <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider">
-              Rating Distribution
-            </h3>
-            <table className="w-full text-xs">
-              <tbody>
-                {([5, 4, 3, 2, 1] as const).map((star) => {
-                  const count = feedbackStats.ratingDistribution[star];
-                  const pct = feedbackStats.totalSubmissions
-                    ? Math.round((count / feedbackStats.totalSubmissions) * 100)
-                    : 0;
-                  return (
-                    <tr key={star} className="border-b border-gray-100">
-                      <td className="py-1.5 font-medium text-gray-700 w-10">
-                        {star} ★
-                      </td>
-                      <td className="py-1.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-gray-100 rounded overflow-hidden">
-                            <div
-                              className="h-full bg-gray-800 rounded"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="tabular-nums text-gray-600 w-8 text-right">
-                            {pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums text-gray-500 pl-2">
-                        {count}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {/* Visit types */}
-          <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wider">
-              Visit Types
-            </h3>
-            <table className="w-full text-xs">
-              <tbody>
-                {Object.entries(feedbackStats.visitTypes).map(
-                  ([label, value]) => {
-                    const total = Object.values(
-                      feedbackStats.visitTypes,
-                    ).reduce((s, n) => s + n, 0);
-                    const pct = total ? Math.round((value / total) * 100) : 0;
-                    return (
-                      <tr key={label} className="border-b border-gray-100">
-                        <td className="py-1.5 font-medium text-gray-700 capitalize w-20">
-                          {label}
-                        </td>
-                        <td className="py-1.5">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-2 bg-gray-100 rounded overflow-hidden">
-                              <div
-                                className="h-full bg-gray-800 rounded"
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <span className="tabular-nums text-gray-600 w-8 text-right">
-                              {pct}%
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums text-gray-500 pl-2">
-                          {value}
-                        </td>
-                      </tr>
-                    );
-                  },
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Print styles ──────────────────────────────────────────────────── */}
-      <style>{`
-        @media print {
-          body { font-size: 11px; color: #111; }
-          header, aside, nav, [data-sidebar] { display: none !important; }
-          .print\\:hidden { display: none !important; }
-        }
-      `}</style>
-
       {/* ── Print Report Modal ─────────────────────────────────────────────── */}
       <PrintReportModal
         open={showPrintModal}
         title={t("dashboard.printDashboard")}
         onClose={() => setShowPrintModal(false)}
-        onPrint={async (range) => {
-          setPrintRange(range);
-          setShowPrintModal(false);
-          // Re-fetch dashboard stats filtered to the chosen date range, then print
-          const loaded = await load(range.from, range.to);
-          if (loaded) setTimeout(() => window.print(), 100);
-        }}
+        onPrint={handlePrint}
       />
 
       {error && (
-        <div className="mb-5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive-foreground print:hidden">
+        <div className="mb-5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive-foreground">
           {error}
         </div>
       )}
 
-      {/* Screen-only interactive content */}
-      <div className="print:hidden">
+      {/* Dashboard content */}
+      <div>
         {/* Stat cards */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <StatCard
@@ -1496,7 +1201,6 @@ export default function DashboardPage({ profile }: DashboardPageProps) {
             </Card>
           </div>
         </div>
-        {/* end screen-only content */}
       </div>
     </div>
   );

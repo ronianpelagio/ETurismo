@@ -1,9 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-} from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 import {
   View,
@@ -35,10 +30,15 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { useAppContext } from '../../context/AppContext';
 import { THEMES } from '../../constants/themes';
 import {
-  STORAGE_KEYS,
-  getStringArray,
-} from '../../utils/storage';
-
+  Enter,
+  Reveal,
+  RevealScrollView,
+  Press,
+  Pop,
+  Breathe,
+  GrowLine,
+} from '../../features/motion';
+import { STORAGE_KEYS, getStringArray } from '../../utils/storage';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -53,12 +53,11 @@ type UserProfile = {
   cover_photo: string | null;
 };
 
-
 // ─────────────────────────────────────────────────────────────────────────────
 // THEME
 // ─────────────────────────────────────────────────────────────────────────────
 
-function buildC(t: typeof THEMES[keyof typeof THEMES]) {
+function buildC(t: (typeof THEMES)[keyof typeof THEMES]) {
   return {
     bg: t.bg,
     surface: t.surface,
@@ -80,15 +79,11 @@ function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   };
 }
 
-
 // ─────────────────────────────────────────────────────────────────────────────
 // PROFILE
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function Profile({
-  navigation,
-  setNavbarVisible,
-}: any) {
+export default function Profile({ navigation, setNavbarVisible }: any) {
   const insets = useSafeAreaInsets();
 
   const { theme } = useAppTheme();
@@ -118,7 +113,6 @@ export default function Profile({
   // Animation
   const progressAnim = useRef(new Animated.Value(0)).current;
 
-
   // ───────────────────────────────────────────────────────────────────────────
   // CALCULATED VALUES
   // ───────────────────────────────────────────────────────────────────────────
@@ -129,16 +123,12 @@ export default function Profile({
       : exploredCount;
 
   const progress =
-    totalArtifacts > 0
-      ? Math.min(safeExploredCount / totalArtifacts, 1)
-      : 0;
+    totalArtifacts > 0 ? Math.min(safeExploredCount / totalArtifacts, 1) : 0;
 
   const progressPercent = Math.round(progress * 100);
 
   const tourComplete =
-    totalArtifacts > 0 &&
-    safeExploredCount >= totalArtifacts;
-
+    totalArtifacts > 0 && safeExploredCount >= totalArtifacts;
 
   // ───────────────────────────────────────────────────────────────────────────
   // FOCUS
@@ -155,7 +145,6 @@ export default function Profile({
       };
     }, [setNavbarVisible])
   );
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // PROFILE REALTIME
@@ -184,22 +173,18 @@ export default function Profile({
             table: 'users',
             filter: `id=eq.${auth.id}`,
           },
-          payload => {
+          (payload) => {
             const updated = payload.new as UserProfile;
 
             console.log('[Profile Realtime] Updated');
 
-            setUser(prev =>
-              prev
-                ? { ...prev, ...updated }
-                : updated
-            );
+            setUser((prev) => (prev ? { ...prev, ...updated } : updated));
 
             setAvatarUri(updated.profile_picture || null);
             setCoverUri(updated.cover_photo || null);
           }
         )
-        .subscribe(status => {
+        .subscribe((status) => {
           console.log('[Profile Realtime]:', status);
         });
     };
@@ -215,7 +200,6 @@ export default function Profile({
     };
   }, []);
 
-
   // ───────────────────────────────────────────────────────────────────────────
   // PROGRESS ANIMATION
   // ───────────────────────────────────────────────────────────────────────────
@@ -227,7 +211,6 @@ export default function Profile({
       useNativeDriver: false,
     }).start();
   }, [progress]);
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // FETCH PROFILE
@@ -251,10 +234,7 @@ export default function Profile({
         throw new Error('No authenticated user found.');
       }
 
-      const {
-        data,
-        error,
-      } = await supabase
+      const { data, error } = await supabase
         .from('users')
         .select(
           'id, first_name, last_name, email, profile_picture, cover_photo'
@@ -272,19 +252,13 @@ export default function Profile({
         setCoverUri(data.cover_photo || null);
       }
     } catch (error: any) {
-      console.warn(
-        '[Profile] Fetch error:',
-        error?.message
-      );
+      console.warn('[Profile] Fetch error:', error?.message);
 
-      setLoadError(
-        'Unable to load your profile. Please try again.'
-      );
+      setLoadError('Unable to load your profile. Please try again.');
     } finally {
       setLoading(false);
     }
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // FETCH PROFILE STATS
@@ -293,15 +267,12 @@ export default function Profile({
   async function fetchStats() {
     try {
       // Favorites
-      const favorites = await getStringArray(
-        STORAGE_KEYS.favoriteArtifacts
-      );
+      const favorites = await getStringArray(STORAGE_KEYS.favoriteArtifacts);
 
       setFavoriteCount(favorites.length);
 
       // Scanned / explored artifacts
-      const storedScans =
-        await AsyncStorageSafeGet('scannedArtifacts');
+      const storedScans = await AsyncStorageSafeGet('scannedArtifacts');
 
       let scanned: any[] = [];
 
@@ -319,23 +290,16 @@ export default function Profile({
 
       // Make sure duplicate artifacts aren't counted twice
       const uniqueScannedIds = new Set(
-        scanned
-          .map(item => item?.id)
-          .filter(Boolean)
+        scanned.map((item) => item?.id).filter(Boolean)
       );
 
       setExploredCount(uniqueScannedIds.size);
 
       // Total artifacts
-      const {
-        count,
-        error,
-      } = await supabase
-        .from('artifacts')
-        .select('id', {
-          count: 'exact',
-          head: true,
-        });
+      const { count, error } = await supabase.from('artifacts').select('id', {
+        count: 'exact',
+        head: true,
+      });
 
       if (error) {
         throw error;
@@ -343,13 +307,9 @@ export default function Profile({
 
       setTotalArtifacts(count ?? 0);
     } catch (error: any) {
-      console.warn(
-        '[Profile] Stats error:',
-        error?.message
-      );
+      console.warn('[Profile] Stats error:', error?.message);
     }
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // REFRESH
@@ -359,15 +319,11 @@ export default function Profile({
     setRefreshing(true);
 
     try {
-      await Promise.all([
-        fetchUser(),
-        fetchStats(),
-      ]);
+      await Promise.all([fetchUser(), fetchStats()]);
     } finally {
       setRefreshing(false);
     }
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // AVATAR
@@ -377,18 +333,14 @@ export default function Profile({
     if (uploadingAvatar) return;
 
     try {
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [1, 1],
-          quality: 0.8,
-        });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
 
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
+      if (result.canceled || !result.assets?.length) {
         return;
       }
 
@@ -396,18 +348,11 @@ export default function Profile({
 
       await uploadAvatar(uri);
     } catch (error: any) {
-      console.warn(
-        '[Profile] Image picker:',
-        error?.message
-      );
+      console.warn('[Profile] Image picker:', error?.message);
 
-      Alert.alert(
-        'Photo Error',
-        'Unable to open your photo library.'
-      );
+      Alert.alert('Photo Error', 'Unable to open your photo library.');
     }
   }
-
 
   async function uploadAvatar(uri: string) {
     setUploadingAvatar(true);
@@ -427,64 +372,49 @@ export default function Profile({
       }
 
       // Resize/compress before upload
-      const resized =
-        await ImageManipulator.manipulateAsync(
-          uri,
-          [
-            {
-              resize: {
-                width: 400,
-                height: 400,
-              },
-            },
-          ],
+      const resized = await ImageManipulator.manipulateAsync(
+        uri,
+        [
           {
-            compress: 0.82,
-            format:
-              ImageManipulator.SaveFormat.JPEG,
-          }
-        );
+            resize: {
+              width: 400,
+              height: 400,
+            },
+          },
+        ],
+        {
+          compress: 0.82,
+          format: ImageManipulator.SaveFormat.JPEG,
+        }
+      );
 
-      const fileName =
-        `${auth.id}/avatar.jpg`;
+      const fileName = `${auth.id}/avatar.jpg`;
 
-      const response =
-        await fetch(resized.uri);
+      const response = await fetch(resized.uri);
 
-      const imageData =
-        await response.arrayBuffer();
+      const imageData = await response.arrayBuffer();
 
       // Upload to Storage
-      const {
-        error: uploadError,
-      } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('profile-pictures')
-        .upload(
-          fileName,
-          imageData,
-          {
-            upsert: true,
-            contentType: 'image/jpeg',
-          }
-        );
+        .upload(fileName, imageData, {
+          upsert: true,
+          contentType: 'image/jpeg',
+        });
 
       if (uploadError) {
         throw uploadError;
       }
 
       // Get URL
-      const { data: urlData } =
-        supabase.storage
-          .from('profile-pictures')
-          .getPublicUrl(fileName);
+      const { data: urlData } = supabase.storage
+        .from('profile-pictures')
+        .getPublicUrl(fileName);
 
-      const publicUrl =
-        `${urlData.publicUrl}?v=${Date.now()}`;
+      const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`;
 
       // Update profile
-      const {
-        error: updateError,
-      } = await supabase
+      const { error: updateError } = await supabase
         .from('users')
         .update({
           profile_picture: publicUrl,
@@ -497,30 +427,20 @@ export default function Profile({
 
       setAvatarUri(publicUrl);
 
-      setUser(prev =>
-        prev
-          ? {
-              ...prev,
-              profile_picture: publicUrl,
-            }
-          : prev
+      setUser((prev) =>
+        prev ? { ...prev, profile_picture: publicUrl } : prev
       );
     } catch (error: any) {
-      console.warn(
-        '[Profile] Avatar upload:',
-        error?.message
-      );
+      console.warn('[Profile] Avatar upload:', error?.message);
 
       Alert.alert(
         'Upload Failed',
-        error?.message ||
-          'Could not save your profile photo. Please try again.'
+        error?.message || 'Could not save your profile photo. Please try again.'
       );
     } finally {
       setUploadingAvatar(false);
     }
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // AVATAR OPTIONS
@@ -529,33 +449,28 @@ export default function Profile({
   function handleAvatarPress() {
     if (uploadingAvatar) return;
 
-    Alert.alert(
-      'Profile Photo',
-      'Choose an option',
-      [
-        {
-          text: 'Change Photo',
-          onPress: handlePickAvatar,
-        },
+    Alert.alert('Profile Photo', 'Choose an option', [
+      {
+        text: 'Change Photo',
+        onPress: handlePickAvatar,
+      },
 
-        ...(avatarUri
-          ? [
-              {
-                text: 'Remove Photo',
-                style: 'destructive' as const,
-                onPress: removeAvatar,
-              },
-            ]
-          : []),
+      ...(avatarUri
+        ? [
+            {
+              text: 'Remove Photo',
+              style: 'destructive' as const,
+              onPress: removeAvatar,
+            },
+          ]
+        : []),
 
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-      ]
-    );
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+    ]);
   }
-
 
   async function removeAvatar() {
     setUploadingAvatar(true);
@@ -572,28 +487,20 @@ export default function Profile({
         throw new Error('Not authenticated');
       }
 
-      const fileName =
-        `${auth.id}/avatar.jpg`;
+      const fileName = `${auth.id}/avatar.jpg`;
 
       // Remove Storage object.
       // Ignore "not found" style failures because the
       // database value is the important part.
-      const {
-        error: storageError,
-      } = await supabase.storage
+      const { error: storageError } = await supabase.storage
         .from('profile-pictures')
         .remove([fileName]);
 
       if (storageError) {
-        console.warn(
-          '[Profile] Avatar storage removal:',
-          storageError.message
-        );
+        console.warn('[Profile] Avatar storage removal:', storageError.message);
       }
 
-      const {
-        error: updateError,
-      } = await supabase
+      const { error: updateError } = await supabase
         .from('users')
         .update({
           profile_picture: null,
@@ -606,30 +513,18 @@ export default function Profile({
 
       setAvatarUri(null);
 
-      setUser(prev =>
-        prev
-          ? {
-              ...prev,
-              profile_picture: null,
-            }
-          : prev
-      );
+      setUser((prev) => (prev ? { ...prev, profile_picture: null } : prev));
     } catch (error: any) {
-      console.warn(
-        '[Profile] Remove avatar:',
-        error?.message
-      );
+      console.warn('[Profile] Remove avatar:', error?.message);
 
       Alert.alert(
         'Unable to Remove Photo',
-        error?.message ||
-          'Please try again.'
+        error?.message || 'Please try again.'
       );
     } finally {
       setUploadingAvatar(false);
     }
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // COVER
@@ -639,18 +534,14 @@ export default function Profile({
     if (uploadingCover) return;
 
     try {
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [16, 9],
-          quality: 0.85,
-        });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.85,
+      });
 
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
+      if (result.canceled || !result.assets?.length) {
         return;
       }
 
@@ -658,18 +549,11 @@ export default function Profile({
 
       await uploadCover(uri);
     } catch (error: any) {
-      console.warn(
-        '[Profile] Cover picker:',
-        error?.message
-      );
+      console.warn('[Profile] Cover picker:', error?.message);
 
-      Alert.alert(
-        'Photo Error',
-        'Unable to open your photo library.'
-      );
+      Alert.alert('Photo Error', 'Unable to open your photo library.');
     }
   }
-
 
   async function uploadCover(uri: string) {
     setUploadingCover(true);
@@ -690,64 +574,49 @@ export default function Profile({
 
       // Resize/compress before upload.
       // Cover photos are landscape, so keep a 16:9 crop.
-      const resized =
-        await ImageManipulator.manipulateAsync(
-          uri,
-          [
-            {
-              resize: {
-                width: 1080,
-                height: 608,
-              },
-            },
-          ],
+      const resized = await ImageManipulator.manipulateAsync(
+        uri,
+        [
           {
-            compress: 0.82,
-            format:
-              ImageManipulator.SaveFormat.JPEG,
-          }
-        );
+            resize: {
+              width: 1080,
+              height: 608,
+            },
+          },
+        ],
+        {
+          compress: 0.82,
+          format: ImageManipulator.SaveFormat.JPEG,
+        }
+      );
 
-      const fileName =
-        `${auth.id}/cover.jpg`;
+      const fileName = `${auth.id}/cover.jpg`;
 
-      const response =
-        await fetch(resized.uri);
+      const response = await fetch(resized.uri);
 
-      const imageData =
-        await response.arrayBuffer();
+      const imageData = await response.arrayBuffer();
 
       // Upload to Storage (same bucket/folder policy as the avatar)
-      const {
-        error: uploadError,
-      } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('profile-pictures')
-        .upload(
-          fileName,
-          imageData,
-          {
-            upsert: true,
-            contentType: 'image/jpeg',
-          }
-        );
+        .upload(fileName, imageData, {
+          upsert: true,
+          contentType: 'image/jpeg',
+        });
 
       if (uploadError) {
         throw uploadError;
       }
 
       // Get URL
-      const { data: urlData } =
-        supabase.storage
-          .from('profile-pictures')
-          .getPublicUrl(fileName);
+      const { data: urlData } = supabase.storage
+        .from('profile-pictures')
+        .getPublicUrl(fileName);
 
-      const publicUrl =
-        `${urlData.publicUrl}?v=${Date.now()}`;
+      const publicUrl = `${urlData.publicUrl}?v=${Date.now()}`;
 
       // Update profile
-      const {
-        error: updateError,
-      } = await supabase
+      const { error: updateError } = await supabase
         .from('users')
         .update({
           cover_photo: publicUrl,
@@ -760,63 +629,44 @@ export default function Profile({
 
       setCoverUri(publicUrl);
 
-      setUser(prev =>
-        prev
-          ? {
-              ...prev,
-              cover_photo: publicUrl,
-            }
-          : prev
-      );
+      setUser((prev) => (prev ? { ...prev, cover_photo: publicUrl } : prev));
     } catch (error: any) {
-      console.warn(
-        '[Profile] Cover upload:',
-        error?.message
-      );
+      console.warn('[Profile] Cover upload:', error?.message);
 
       Alert.alert(
         'Upload Failed',
-        error?.message ||
-          'Could not save your cover photo. Please try again.'
+        error?.message || 'Could not save your cover photo. Please try again.'
       );
     } finally {
       setUploadingCover(false);
     }
   }
 
-
   function handleCoverPress() {
     if (uploadingCover) return;
 
-    Alert.alert(
-      'Cover Photo',
-      'Choose an option',
-      [
-        {
-          text: coverUri
-            ? 'Change Photo'
-            : 'Add Photo',
-          onPress: handlePickCover,
-        },
+    Alert.alert('Cover Photo', 'Choose an option', [
+      {
+        text: coverUri ? 'Change Photo' : 'Add Photo',
+        onPress: handlePickCover,
+      },
 
-        ...(coverUri
-          ? [
-              {
-                text: 'Remove Photo',
-                style: 'destructive' as const,
-                onPress: removeCover,
-              },
-            ]
-          : []),
+      ...(coverUri
+        ? [
+            {
+              text: 'Remove Photo',
+              style: 'destructive' as const,
+              onPress: removeCover,
+            },
+          ]
+        : []),
 
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-      ]
-    );
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+    ]);
   }
-
 
   async function removeCover() {
     setUploadingCover(true);
@@ -833,28 +683,20 @@ export default function Profile({
         throw new Error('Not authenticated');
       }
 
-      const fileName =
-        `${auth.id}/cover.jpg`;
+      const fileName = `${auth.id}/cover.jpg`;
 
       // Remove Storage object.
       // Ignore "not found" style failures because the
       // database value is the important part.
-      const {
-        error: storageError,
-      } = await supabase.storage
+      const { error: storageError } = await supabase.storage
         .from('profile-pictures')
         .remove([fileName]);
 
       if (storageError) {
-        console.warn(
-          '[Profile] Cover storage removal:',
-          storageError.message
-        );
+        console.warn('[Profile] Cover storage removal:', storageError.message);
       }
 
-      const {
-        error: updateError,
-      } = await supabase
+      const { error: updateError } = await supabase
         .from('users')
         .update({
           cover_photo: null,
@@ -867,45 +709,28 @@ export default function Profile({
 
       setCoverUri(null);
 
-      setUser(prev =>
-        prev
-          ? {
-              ...prev,
-              cover_photo: null,
-            }
-          : prev
-      );
+      setUser((prev) => (prev ? { ...prev, cover_photo: null } : prev));
     } catch (error: any) {
-      console.warn(
-        '[Profile] Remove cover:',
-        error?.message
-      );
+      console.warn('[Profile] Remove cover:', error?.message);
 
       Alert.alert(
         'Unable to Remove Photo',
-        error?.message ||
-          'Please try again.'
+        error?.message || 'Please try again.'
       );
     } finally {
       setUploadingCover(false);
     }
   }
 
-
   // ───────────────────────────────────────────────────────────────────────────
   // INITIALS
   // ───────────────────────────────────────────────────────────────────────────
 
-  const firstInitial =
-    user?.first_name?.trim()?.[0] ?? '';
+  const firstInitial = user?.first_name?.trim()?.[0] ?? '';
 
-  const lastInitial =
-    user?.last_name?.trim()?.[0] ?? '';
+  const lastInitial = user?.last_name?.trim()?.[0] ?? '';
 
-  const initials =
-    `${firstInitial}${lastInitial}`
-      .toUpperCase() || '?';
-
+  const initials = `${firstInitial}${lastInitial}`.toUpperCase() || '?';
 
   // ───────────────────────────────────────────────────────────────────────────
   // STYLES
@@ -995,8 +820,7 @@ export default function Profile({
       width: 150,
       height: 150,
       borderRadius: 75,
-      backgroundColor:
-        'rgba(199,168,75,0.07)',
+      backgroundColor: 'rgba(199,168,75,0.07)',
     },
 
     heroOrb2: {
@@ -1006,8 +830,7 @@ export default function Profile({
       width: 120,
       height: 120,
       borderRadius: 60,
-      backgroundColor:
-        'rgba(199,168,75,0.04)',
+      backgroundColor: 'rgba(199,168,75,0.04)',
     },
 
     heroInner: {
@@ -1023,8 +846,7 @@ export default function Profile({
       left: 0,
       right: 0,
       height: 1,
-      backgroundColor:
-        'rgba(199,168,75,0.20)',
+      backgroundColor: 'rgba(199,168,75,0.20)',
     },
 
     // ── Cover ────────────────────────────────────────────────────────────────
@@ -1044,13 +866,11 @@ export default function Profile({
       width: 34,
       height: 34,
       borderRadius: 17,
-      backgroundColor:
-        'rgba(255,255,255,0.07)',
+      backgroundColor: 'rgba(255,255,255,0.07)',
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor:
-        'rgba(255,255,255,0.12)',
+      borderColor: 'rgba(255,255,255,0.12)',
     },
 
     // ── Settings ─────────────────────────────────────────────────────────────
@@ -1062,13 +882,11 @@ export default function Profile({
       width: 34,
       height: 34,
       borderRadius: 17,
-      backgroundColor:
-        'rgba(255,255,255,0.07)',
+      backgroundColor: 'rgba(255,255,255,0.07)',
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor:
-        'rgba(255,255,255,0.12)',
+      borderColor: 'rgba(255,255,255,0.12)',
     },
 
     // ── Avatar ───────────────────────────────────────────────────────────────
@@ -1122,10 +940,9 @@ export default function Profile({
       borderColor: '#1E1B17',
     },
 
-    avatarUploadOverlay: { 
+    avatarUploadOverlay: {
       borderRadius: 43,
-      backgroundColor:
-        'rgba(0,0,0,0.50)',
+      backgroundColor: 'rgba(0,0,0,0.50)',
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -1136,11 +953,9 @@ export default function Profile({
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor:
-        'rgba(199,168,75,0.10)',
+      backgroundColor: 'rgba(199,168,75,0.10)',
       borderWidth: 1,
-      borderColor:
-        'rgba(199,168,75,0.22)',
+      borderColor: 'rgba(199,168,75,0.22)',
       borderRadius: 20,
       paddingHorizontal: 10,
       paddingVertical: 4,
@@ -1172,8 +987,7 @@ export default function Profile({
 
     heroSub: {
       fontSize: 11,
-      color:
-        'rgba(255,252,248,0.48)',
+      color: 'rgba(255,252,248,0.48)',
       marginTop: 3,
     },
 
@@ -1276,9 +1090,7 @@ export default function Profile({
       backgroundColor: C.surface,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: tourComplete
-        ? C.borderGold
-        : C.border,
+      borderColor: tourComplete ? C.borderGold : C.border,
       padding: 14,
 
       shadowColor: C.ink,
@@ -1409,7 +1221,6 @@ export default function Profile({
     },
   });
 
-
   // ───────────────────────────────────────────────────────────────────────────
   // LOADING
   // ───────────────────────────────────────────────────────────────────────────
@@ -1420,19 +1231,13 @@ export default function Profile({
         <StatusBar style="dark" />
 
         <View style={s.center}>
-          <ActivityIndicator
-            size="large"
-            color={C.gold}
-          />
+          <ActivityIndicator size="large" color={C.gold} />
 
-          <Text style={s.loadingText}>
-            Loading your profile…
-          </Text>
+          <Text style={s.loadingText}>Loading your profile…</Text>
         </View>
       </SafeAreaView>
     );
   }
-
 
   // ───────────────────────────────────────────────────────────────────────────
   // ERROR
@@ -1445,54 +1250,39 @@ export default function Profile({
 
         <View style={s.center}>
           <View style={s.errorIcon}>
-            <Ionicons
-              name="cloud-offline-outline"
-              size={32}
-              color={C.gold}
-            />
+            <Ionicons name="cloud-offline-outline" size={32} color={C.gold} />
           </View>
 
-          <Text style={s.errorTitle}>
-            Profile Unavailable
-          </Text>
+          <Text style={s.errorTitle}>Profile Unavailable</Text>
 
-          <Text style={s.errorMessage}>
-            {loadError}
-          </Text>
+          <Text style={s.errorMessage}>{loadError}</Text>
 
           <TouchableOpacity
             style={s.retryBtn}
             onPress={fetchUser}
             activeOpacity={0.8}
           >
-            <Text style={s.retryText}>
-              Try Again
-            </Text>
+            <Text style={s.retryText}>Try Again</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-
   // ───────────────────────────────────────────────────────────────────────────
   // UI
   // ───────────────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView
-      style={s.safe}
-      edges={['top']}
-    >
+    <SafeAreaView style={s.safe} edges={['top']}>
       <StatusBar style="dark" />
 
-      <ScrollView
+      <RevealScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           s.scroll,
           {
-            paddingBottom:
-              90 + insets.bottom,
+            paddingBottom: 90 + insets.bottom,
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -1504,7 +1294,6 @@ export default function Profile({
           />
         }
       >
-
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* HERO */}
         {/* ────────────────────────────────────────────────────────────────── */}
@@ -1514,9 +1303,7 @@ export default function Profile({
 
           {coverUri ? (
             <Image
-              source={{
-                uri: coverUri,
-              }}
+              source={{ uri: coverUri }}
               style={s.coverImg}
               resizeMode="cover"
             />
@@ -1533,46 +1320,32 @@ export default function Profile({
                     'rgba(18,15,12,0.55)',
                     'rgba(26,22,18,0.82)',
                   ]
-                : [
-                    '#1E1B17',
-                    '#29241E',
-                    '#342D24',
-                  ]
+                : ['#1E1B17', '#29241E', '#342D24']
             }
-            start={{
-              x: 0,
-              y: 0,
-            }}
-            end={{
-              x: 1,
-              y: 1,
-            }}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
 
-          <View style={s.heroOrb1} />
-          <View style={s.heroOrb2} />
-          <View style={s.heroGoldLine} />
+          <Breathe amount={0.12} duration={3200} style={s.heroOrb1} />
+          <Breathe amount={0.1} duration={4200} style={s.heroOrb2} />
+          <GrowLine style={s.heroGoldLine} delay={500} />
 
           {/* Cover photo control (top-left) */}
 
           <TouchableOpacity
             style={s.coverBtn}
+            
             onPress={handleCoverPress}
             activeOpacity={0.7}
             disabled={uploadingCover}
             accessibilityRole="button"
             accessibilityLabel={
-              coverUri
-                ? 'Edit cover photo'
-                : 'Add cover photo'
+              coverUri ? 'Edit cover photo' : 'Add cover photo'
             }
           >
             {uploadingCover ? (
-              <ActivityIndicator
-                size="small"
-                color="rgba(255,255,255,0.85)"
-              />
+              <ActivityIndicator size="small" color="rgba(255,255,255,0.85)" />
             ) : (
               <Ionicons
                 name="image-outline"
@@ -1584,11 +1357,7 @@ export default function Profile({
 
           <TouchableOpacity
             style={s.settingsBtn}
-            onPress={() =>
-              navigation?.navigate?.(
-                'SettingsRoot'
-              )
-            }
+            onPress={() => navigation?.navigate?.('SettingsRoot')}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Open settings"
@@ -1600,414 +1369,241 @@ export default function Profile({
             />
           </TouchableOpacity>
 
-
           <View style={s.heroInner}>
-
             {/* Avatar */}
 
-            <TouchableOpacity
-              style={s.avatarWrap}
-              onPress={handleAvatarPress}
-              activeOpacity={0.9}
-              disabled={uploadingAvatar}
-              accessibilityRole="button"
-              accessibilityLabel="Change profile photo"
-            >
-              <LinearGradient
-                colors={[
-                  C.gold,
-                  C.goldBright,
-                  '#B8922E',
-                ]}
-                style={s.avatarRing}
-                start={{
-                  x: 0,
-                  y: 0,
-                }}
-                end={{
-                  x: 1,
-                  y: 1,
-                }}
+            <Pop from={0.5} delay={150}>
+              <Press
+                scaleTo={0.94}
+                style={s.avatarWrap}
+                onPress={handleAvatarPress}
+                activeOpacity={0.9}
+                disabled={uploadingAvatar}
+                accessibilityRole="button"
+                accessibilityLabel="Change profile photo"
               >
-                <View style={s.avatarInner}>
-                  {avatarUri ? (
-                    <Image
-                      source={{
-                        uri: avatarUri,
-                      }}
-                      style={s.avatarImg}
-                    />
-                  ) : (
-                    <Text
-                      style={s.avatarInitials}
-                    >
-                      {initials}
-                    </Text>
-                  )}
+                <LinearGradient
+                  colors={[C.gold, C.goldBright, '#B8922E']}
+                  style={s.avatarRing}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                >
+                  <View style={s.avatarInner}>
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={s.avatarImg} />
+                    ) : (
+                      <Text style={s.avatarInitials}>{initials}</Text>
+                    )}
 
-                  {uploadingAvatar && (
-                    <View
-                      style={
-                        s.avatarUploadOverlay
-                      }
-                    >
-                      <ActivityIndicator
-                        color="#fff"
-                      />
-                    </View>
-                  )}
+                    {uploadingAvatar && (
+                      <View style={s.avatarUploadOverlay}>
+                        <ActivityIndicator color="#fff" />
+                      </View>
+                    )}
+                  </View>
+                </LinearGradient>
+
+                <View style={s.avatarEditBtn}>
+                  <Ionicons name="camera" size={13} color="#1A1510" />
                 </View>
-              </LinearGradient>
-
-              <View style={s.avatarEditBtn}>
-                <Ionicons
-                  name="camera"
-                  size={13}
-                  color="#1A1510"
-                />
-              </View>
-            </TouchableOpacity>
-
+              </Press>
+            </Pop>
 
             {/* Member */}
 
-            <View style={s.heroBadge}>
-              <View
-                style={s.heroBadgeDot}
-              />
+            <Enter delay={300} distance={12} style={s.heroBadge}>
+              <View style={s.heroBadgeDot} />
 
-              <Text
-                style={s.heroBadgeTxt}
-              >
-                SACRED HERITAGE MEMBER
-              </Text>
-            </View>
-
+              <Text style={s.heroBadgeTxt}>SACRED HERITAGE MEMBER</Text>
+            </Enter>
 
             {/* Name */}
 
-            <Text
-              style={[
-                s.heroName,
-                {
-                  fontSize:
-                    24 * fontScale,
-                },
-              ]}
-            >
-              {user?.first_name}{' '}
-              {user?.last_name}
-            </Text>
+            <Enter delay={450} distance={14} style={{ alignItems: 'center' }}>
+              <Text style={[s.heroName, { fontSize: 24 * fontScale }]}>
+                {user?.first_name} {user?.last_name}
+              </Text>
 
-            <Text style={s.heroSub}>
-              {user?.email}
-            </Text>
+              <Text style={s.heroSub}>{user?.email}</Text>
+            </Enter>
           </View>
         </View>
-
 
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* REAL STATS */}
         {/* ────────────────────────────────────────────────────────────────── */}
 
-        <View style={s.statsRow}>
+        <Reveal>
+          <View style={s.statsRow}>
+            <Press
+              scaleTo={0.94}
+              style={s.statCell}
+              activeOpacity={0.7}
+              onPress={() => navigation?.navigate?.('FavoriteArtifacts')}
+            >
+              <Pop delay={350} from={0.5} style={s.statIconBox}>
+                <Ionicons name="heart-outline" size={16} color={C.gold} />
+              </Pop>
 
-          <TouchableOpacity
-            style={s.statCell}
-            activeOpacity={0.7}
-            onPress={() =>
-              navigation?.navigate?.(
-                'FavoriteArtifacts'
-              )
-            }
-          >
-            <View style={s.statIconBox}>
-              <Ionicons
-                name="heart-outline"
-                size={16}
-                color={C.gold}
-              />
-            </View>
+              <Text style={s.statNum}>{favoriteCount}</Text>
 
-            <Text style={s.statNum}>
-              {favoriteCount}
-            </Text>
+              <Text style={s.statLbl}>FAVORITES</Text>
+            </Press>
 
-            <Text style={s.statLbl}>
-              FAVORITES
-            </Text>
-          </TouchableOpacity>
+            <View style={s.statDivider} />
 
+            <Press
+              scaleTo={0.94}
+              style={s.statCell}
+              activeOpacity={0.7}
+              onPress={() => navigation?.navigate?.('CollectionPage')}
+            >
+              <Pop delay={350} from={0.5} style={s.statIconBox}>
+                <Ionicons name="scan-outline" size={16} color={C.gold} />
+              </Pop>
 
-          <View style={s.statDivider} />
+              <Text style={s.statNum}>
+                {safeExploredCount}
+                {totalArtifacts > 0 ? `/${totalArtifacts}` : ''}
+              </Text>
 
+              <Text style={s.statLbl}>EXPLORED</Text>
+            </Press>
 
-          <TouchableOpacity
-            style={s.statCell}
-            activeOpacity={0.7}
-            onPress={() =>
-              navigation?.navigate?.(
-                'CollectionPage'
-              )
-            }
-          >
-            <View style={s.statIconBox}>
-              <Ionicons
-                name="scan-outline"
-                size={16}
-                color={C.gold}
-              />
-            </View>
+            <View style={s.statDivider} />
 
-            <Text style={s.statNum}>
-              {safeExploredCount}
-              {totalArtifacts > 0
-                ? `/${totalArtifacts}`
-                : ''}
-            </Text>
+            <Press
+              scaleTo={0.94}
+              style={s.statCell}
+              activeOpacity={0.7}
+              onPress={() => navigation?.navigate?.('VisitHistory')}
+            >
+              <Pop delay={350} from={0.5} style={s.statIconBox}>
+                <Ionicons name="time-outline" size={16} color={C.gold} />
+              </Pop>
 
-            <Text style={s.statLbl}>
-              EXPLORED
-            </Text>
-          </TouchableOpacity>
+              <Text style={s.statNum}>{safeExploredCount}</Text>
 
-
-          <View style={s.statDivider} />
-
-
-          <TouchableOpacity
-            style={s.statCell}
-            activeOpacity={0.7}
-            onPress={() =>
-              navigation?.navigate?.(
-                'VisitHistory'
-              )
-            }
-          >
-            <View style={s.statIconBox}>
-              <Ionicons
-                name="time-outline"
-                size={16}
-                color={C.gold}
-              />
-            </View>
-
-            <Text style={s.statNum}>
-              {safeExploredCount}
-            </Text>
-
-            <Text style={s.statLbl}>
-              HISTORY
-            </Text>
-          </TouchableOpacity>
-
-        </View>
-
+              <Text style={s.statLbl}>HISTORY</Text>
+            </Press>
+          </View>
+        </Reveal>
 
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* HERITAGE JOURNEY */}
         {/* ────────────────────────────────────────────────────────────────── */}
 
-        <View style={s.section}>
-
+        <Reveal style={s.section}>
           <View style={s.sectionHead}>
             <View style={s.sectionDot} />
 
-            <Text style={s.sectionLbl}>
-              YOUR HERITAGE JOURNEY
-            </Text>
+            <Text style={s.sectionLbl}>YOUR HERITAGE JOURNEY</Text>
 
             <View style={s.sectionLine} />
           </View>
 
-
-          <TouchableOpacity
+          <Press
+            scaleTo={0.98}
             style={s.journeyCard}
             activeOpacity={0.85}
-            onPress={() =>
-              navigation?.navigate?.(
-                'CollectionPage'
-              )
-            }
+            onPress={() => navigation?.navigate?.('CollectionPage')}
           >
             <View style={s.journeyTop}>
-
-              <View
-                style={s.achievementIcon}
-              >
+              <Breathe amount={0.08} duration={1800} style={s.achievementIcon}>
                 <Ionicons
-                  name={
-                    tourComplete
-                      ? 'ribbon'
-                      : 'map-outline'
-                  }
+                  name={tourComplete ? 'ribbon' : 'map-outline'}
                   size={19}
                   color={C.gold}
                 />
-              </View>
-
+              </Breathe>
 
               <View style={s.journeyText}>
-                <Text
-                  style={s.journeyTitle}
-                >
+                <Text style={s.journeyTitle}>
                   {tourComplete
                     ? 'Sacred Heritage Explorer'
                     : 'Continue Your Journey'}
                 </Text>
 
-                <Text
-                  style={s.journeySub}
-                >
+                <Text style={s.journeySub}>
                   {tourComplete
                     ? 'You have discovered every artifact in the collection.'
                     : totalArtifacts > 0
-                    ? `${Math.max(
-                        totalArtifacts -
-                          safeExploredCount,
-                        0
-                      )} artifact${
-                        totalArtifacts -
-                          safeExploredCount ===
-                        1
-                          ? ''
-                          : 's'
-                      } left to discover.`
-                    : 'Scan artifact QR codes to begin your heritage journey.'}
+                      ? `${Math.max(totalArtifacts - safeExploredCount, 0)} artifact${
+                          totalArtifacts - safeExploredCount === 1 ? '' : 's'
+                        } left to discover.`
+                      : 'Scan artifact QR codes to begin your heritage journey.'}
                 </Text>
               </View>
 
-
-              <Text style={s.percentage}>
-                {progressPercent}%
-              </Text>
+              <Text style={s.percentage}>{progressPercent}%</Text>
             </View>
-
 
             <View style={s.progressTrack}>
               <Animated.View
                 style={[
                   s.progressFill,
                   {
-                    width:
-                      progressAnim.interpolate(
-                        {
-                          inputRange: [
-                            0,
-                            1,
-                          ],
-                          outputRange: [
-                            '0%',
-                            '100%',
-                          ],
-                        }
-                      ),
+                    width: progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0%', '100%'],
+                    }),
                   },
                 ]}
               />
             </View>
 
-
             <View style={s.journeyBottom}>
-              <Text
-                style={
-                  s.journeyProgressText
-                }
-              >
-                {safeExploredCount} of{' '}
-                {totalArtifacts} artifacts
-                explored
+              <Text style={s.journeyProgressText}>
+                {safeExploredCount} of {totalArtifacts} artifacts explored
               </Text>
 
               {!tourComplete && (
-                <View
-                  style={
-                    s.journeyAction
-                  }
-                >
-                  <Text
-                    style={
-                      s.journeyActionText
-                    }
-                  >
-                    Explore
-                  </Text>
+                <View style={s.journeyAction}>
+                  <Text style={s.journeyActionText}>Explore</Text>
 
-                  <Ionicons
-                    name="arrow-forward"
-                    size={13}
-                    color={C.gold}
-                  />
+                  <Ionicons name="arrow-forward" size={13} color={C.gold} />
                 </View>
               )}
             </View>
 
-
             {tourComplete && (
-              <View
-                style={s.completedBadge}
-              >
-                <Ionicons
-                  name="checkmark-circle"
-                  size={16}
-                  color={C.gold}
-                />
+              <View style={s.completedBadge}>
+                <Ionicons name="checkmark-circle" size={16} color={C.gold} />
 
-                <Text
-                  style={s.completedText}
-                >
-                  TOUR COMPLETED
-                </Text>
+                <Text style={s.completedText}>TOUR COMPLETED</Text>
               </View>
             )}
-
-          </TouchableOpacity>
-        </View>
-
+          </Press>
+        </Reveal>
 
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* MY COLLECTION */}
         {/* ────────────────────────────────────────────────────────────────── */}
 
-        <View style={s.section}>
-
+        <Reveal style={s.section}>
           <View style={s.sectionHead}>
             <View style={s.sectionDot} />
 
-            <Text style={s.sectionLbl}>
-              MY COLLECTION
-            </Text>
+            <Text style={s.sectionLbl}>MY COLLECTION</Text>
 
             <View style={s.sectionLine} />
           </View>
 
-
           <View style={s.menuCard}>
-
             <MenuRow
               icon="heart"
               label="Favorite Artifacts"
               sub={
                 favoriteCount > 0
                   ? `${favoriteCount} favorite artifact${
-                      favoriteCount !== 1
-                        ? 's'
-                        : ''
+                      favoriteCount !== 1 ? 's' : ''
                     }`
                   : 'No favorites yet'
               }
-              badge={
-                favoriteCount ||
-                undefined
-              }
-              onPress={() =>
-                navigation?.navigate?.(
-                  'FavoriteArtifacts'
-                )
-              }
+              badge={favoriteCount || undefined}
+              onPress={() => navigation?.navigate?.('FavoriteArtifacts')}
               C={C}
             />
-
 
             <MenuRow
               icon="library-outline"
@@ -2017,85 +1613,57 @@ export default function Profile({
                   ? `${totalArtifacts} artifacts in the collection`
                   : 'Browse all artifacts'
               }
-              onPress={() =>
-                navigation?.navigate?.(
-                  'CollectionPage'
-                )
-              }
+              onPress={() => navigation?.navigate?.('CollectionPage')}
               C={C}
               isLast
             />
-
           </View>
-        </View>
-
+        </Reveal>
 
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* ACCOUNT */}
         {/* ────────────────────────────────────────────────────────────────── */}
 
-        <View style={s.section}>
-
+        <Reveal style={s.section}>
           <View style={s.sectionHead}>
             <View style={s.sectionDot} />
 
-            <Text style={s.sectionLbl}>
-              ACCOUNT
-            </Text>
+            <Text style={s.sectionLbl}>ACCOUNT</Text>
 
             <View style={s.sectionLine} />
           </View>
 
-
           <View style={s.menuCard}>
-
             <MenuRow
               icon="time-outline"
               label="Visit History"
               sub={
                 safeExploredCount > 0
                   ? `${safeExploredCount} artifact${
-                      safeExploredCount !== 1
-                        ? 's'
-                        : ''
+                      safeExploredCount !== 1 ? 's' : ''
                     } explored`
                   : "Artifacts you've explored"
               }
-              onPress={() =>
-                navigation?.navigate?.(
-                  'VisitHistory'
-                )
-              }
+              onPress={() => navigation?.navigate?.('VisitHistory')}
               C={C}
             />
-
 
             <MenuRow
               icon="settings-outline"
               label="Settings & Preferences"
               sub="Theme, language, notifications"
-              onPress={() =>
-                navigation?.navigate?.(
-                  'SettingsRoot'
-                )
-              }
+              onPress={() => navigation?.navigate?.('SettingsRoot')}
               C={C}
               isLast
             />
-
           </View>
-        </View>
+        </Reveal>
 
-
-        <Text style={s.version}>
-          ETurismo · Version 2.0.0
-        </Text>
-
-      </ScrollView>
+        <Text style={s.version}>ETurismo · Version 2.0.0</Text>
+      </RevealScrollView>
     </SafeAreaView>
   );
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SAFE ASYNC STORAGE IMPORT
@@ -2106,21 +1674,15 @@ export default function Profile({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-async function AsyncStorageSafeGet(
-  key: string
-): Promise<string | null> {
+async function AsyncStorageSafeGet(key: string): Promise<string | null> {
   try {
     return await AsyncStorage.getItem(key);
   } catch (error: any) {
-    console.warn(
-      '[Profile] AsyncStorage read:',
-      error?.message
-    );
+    console.warn('[Profile] AsyncStorage read:', error?.message);
 
     return null;
   }
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MENU ROW
@@ -2143,11 +1705,7 @@ function MenuRow({
   isLast?: boolean;
   C: any;
 }) {
-  const scale =
-    useRef(
-      new Animated.Value(1)
-    ).current;
-
+  const scale = useRef(new Animated.Value(1)).current;
 
   const press = () => {
     Animated.sequence([
@@ -2167,7 +1725,6 @@ function MenuRow({
     onPress();
   };
 
-
   const rowStyles = StyleSheet.create({
     menuItem: {
       flexDirection: 'row',
@@ -2175,26 +1732,17 @@ function MenuRow({
       paddingHorizontal: 14,
       paddingVertical: 11,
       gap: 12,
-
-      borderBottomWidth:
-        isLast ? 0 : 1,
-
-      borderBottomColor:
-        C.border,
+      borderBottomWidth: isLast ? 0 : 1,
+      borderBottomColor: C.border,
     },
 
     menuIconBox: {
       width: 32,
       height: 32,
       borderRadius: 9,
-
-      backgroundColor:
-        C.goldSoft,
-
+      backgroundColor: C.goldSoft,
       borderWidth: 1,
-      borderColor:
-        C.borderGold,
-
+      borderColor: C.borderGold,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -2233,17 +1781,8 @@ function MenuRow({
     },
   });
 
-
   return (
-    <Animated.View
-      style={{
-        transform: [
-          {
-            scale,
-          },
-        ],
-      }}
-    >
+    <Animated.View style={{ transform: [{ scale }] }}>
       <TouchableOpacity
         style={rowStyles.menuItem}
         onPress={press}
@@ -2251,58 +1790,25 @@ function MenuRow({
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        <View
-          style={rowStyles.menuIconBox}
-        >
-          <Ionicons
-            name={icon as any}
-            size={17}
-            color={C.gold}
-          />
+        <View style={rowStyles.menuIconBox}>
+          <Ionicons name={icon as any} size={17} color={C.gold} />
         </View>
-
 
         <View style={{ flex: 1 }}>
-          <Text
-            style={rowStyles.menuTitle}
-          >
-            {label}
-          </Text>
+          <Text style={rowStyles.menuTitle}>{label}</Text>
 
-          {!!sub && (
-            <Text
-              style={rowStyles.menuSub}
-            >
-              {sub}
-            </Text>
-          )}
+          {!!sub && <Text style={rowStyles.menuSub}>{sub}</Text>}
         </View>
-
 
         <View style={rowStyles.right}>
           {!!badge && (
-            <View
-              style={
-                rowStyles.menuBadge
-              }
-            >
-              <Text
-                style={
-                  rowStyles.menuBadgeText
-                }
-              >
-                {badge}
-              </Text>
+            <View style={rowStyles.menuBadge}>
+              <Text style={rowStyles.menuBadgeText}>{badge}</Text>
             </View>
           )}
 
-          <Ionicons
-            name="chevron-forward"
-            size={15}
-            color={C.goldBright}
-          />
+          <Ionicons name="chevron-forward" size={15} color={C.goldBright} />
         </View>
-
       </TouchableOpacity>
     </Animated.View>
   );

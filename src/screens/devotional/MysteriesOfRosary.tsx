@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   Modal,
   Animated,
   Dimensions,
-  Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,11 +19,12 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { THEMES } from '../../constants/themes';
 import {
   ROSARY_SETS,
+  ROSARY_COVER,
   type RosarySet,
   type RosaryDecade,
 } from '../../features/devotional/data/mysteriesOfRosary';
 
-const { height: H, width: W } = Dimensions.get('window');
+const { height: H } = Dimensions.get('window');
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
@@ -41,10 +42,38 @@ function buildC(t: typeof THEMES[keyof typeof THEMES]) {
     borderGold: t.borderGold,
     crimson: t.crimson,
     deep: t.deep,
-    overlay: t.overlay,
   };
 }
 let C = buildC(THEMES.light);
+
+// Gold is the Rosary's accent (per-set colours stay on the content itself)
+const ACCENT = '#B08A2E';
+
+// Cover banners shipped in src/assets/covers. Plain covers only — set titles
+// and prayer days are rendered as overlay text on top of the artwork.
+const SET_COVERS: Record<string, number> = {
+  joyful: require('../../assets/covers/joyful-cover.png'),
+  luminous: require('../../assets/covers/luminous-cover.png'),
+  sorrowful: require('../../assets/covers/sorrowful-cover.png'),
+  glorious: require('../../assets/covers/glorious-cover.png'),
+};
+
+type ListItem =
+  | { kind: 'header'; set: RosarySet }
+  | { kind: 'decade'; set: RosarySet; decade: RosaryDecade };
+
+const decadeKey = (setId: string, n: number) => `${setId}-${n}`;
+
+// Shared devotional ornament — a small gold cross used as a divider motif
+function Ornament({ color = '#D4B567' }: { color?: string }) {
+  return (
+    <View style={st.ornamentRow}>
+      <View style={[st.ornamentRule, { backgroundColor: C.borderGold }]} />
+      <Text style={[st.ornamentGlyph, { color }]}>✝</Text>
+      <View style={[st.ornamentRule, { backgroundColor: C.borderGold }]} />
+    </View>
+  );
+}
 
 // ── Decade Detail Modal ────────────────────────────────────────────────────────
 function DecadeModal({
@@ -63,9 +92,13 @@ function DecadeModal({
   const insets = useSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(H)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const heroAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!decade) return;
+    slideAnim.setValue(H);
+    fadeAnim.setValue(0);
+    heroAnim.setValue(0);
     Animated.parallel([
       Animated.spring(slideAnim, {
         toValue: 0,
@@ -74,6 +107,7 @@ function DecadeModal({
         friction: 12,
       }),
       Animated.timing(fadeAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
+      Animated.timing(heroAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
     ]).start();
   }, [decade]);
 
@@ -87,8 +121,8 @@ function DecadeModal({
   if (!decade || !set) return null;
 
   const accentColor = set.color;
-  const accentLight = accentColor + '1A'; // ~10% opacity
-  const accentBorder = accentColor + '40'; // ~25% opacity
+  const accentLight = accentColor + '1A';
+  const accentBorder = accentColor + '40';
 
   return (
     <Modal
@@ -98,45 +132,40 @@ function DecadeModal({
       onRequestClose={dismiss}
       statusBarTranslucent
     >
+      {/* Backdrop */}
       <Animated.View
-        style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,5,3,0.75)', opacity: fadeAnim }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,5,3,0.78)', opacity: fadeAnim }]}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={dismiss} activeOpacity={1} />
       </Animated.View>
 
+      {/* Sheet */}
       <Animated.View
         style={[
           dm.sheet,
           {
             backgroundColor: C.bg,
             transform: [{ translateY: slideAnim }],
-            paddingBottom: insets.bottom + 16,
+            paddingBottom: insets.bottom + 12,
           },
         ]}
       >
-        {/* Header */}
-        <View style={[dm.headerBand, { borderBottomColor: C.border }]}>
-          <View style={dm.handle} />
-          <View style={dm.headerRow}>
-            <View
-              style={[
-                dm.setBadge,
-                { backgroundColor: accentLight, borderColor: accentBorder },
-              ]}
-            >
-              <Ionicons name={set.icon as any} size={12} color={accentColor} />
-              <Text style={[dm.setBadgeText, { color: accentColor }]}>
-                {set.title.toUpperCase()} · DECADE {decade.number}
-              </Text>
-            </View>
+        {/* Decade artwork with gradient fade into the sheet */}
+        <View>
+          <Animated.Image
+            source={decade.image}
+            style={[dm.heroImage, { opacity: heroAnim, backgroundColor: C.deep }]}
+            resizeMode="contain"
+          />
+          <LinearGradient
+            colors={['rgba(10,5,3,0.35)', C.bg]}
+            locations={[0.35, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={dm.heroTopRow}>
             <TouchableOpacity onPress={dismiss} style={dm.closeBtn} activeOpacity={0.8}>
-              <Ionicons name="close" size={18} color={C.inkMid} />
+              <Ionicons name="close" size={18} color="#fff" />
             </TouchableOpacity>
-          </View>
-          <Text style={[dm.mysteryTitle, { color: C.ink }]}>{decade.mystery}</Text>
-          <View style={[dm.fruitPill, { backgroundColor: accentLight, borderColor: accentBorder }]}>
-            <Ionicons name="leaf-outline" size={11} color={accentColor} />
-            <Text style={[dm.fruitText, { color: accentColor }]}>Fruit: {decade.fruit}</Text>
           </View>
         </View>
 
@@ -145,24 +174,26 @@ function DecadeModal({
           contentContainerStyle={dm.body}
           bounces={false}
         >
+          {/* Title */}
+          <Text style={[dm.crossGlyph, { color: accentColor }]}>✝</Text>
+          <Text style={[dm.mysteryTitle, { color: C.ink }]}>{decade.mystery}</Text>
+          <View style={[dm.titleRule, { backgroundColor: accentColor }]} />
+          <View style={[dm.fruitPill, { backgroundColor: accentLight, borderColor: accentBorder }]}>
+            <Ionicons name="leaf-outline" size={11} color={accentColor} />
+            <Text style={[dm.fruitText, { color: accentColor }]}>Fruit: {decade.fruit}</Text>
+          </View>
+
           {/* Scripture */}
-          <View
-            style={[
-              dm.scriptureCard,
-              { backgroundColor: accentLight, borderColor: accentBorder },
-            ]}
-          >
-            <Ionicons
-              name="book-outline"
-              size={16}
-              color={accentColor}
-              style={{ marginBottom: 8 }}
-            />
+          <View style={[dm.scriptureCard, { backgroundColor: accentLight, borderColor: accentBorder }]}>
+            <View style={dm.sectionLabelRow}>
+              <Ionicons name="book-outline" size={14} color={accentColor} />
+              <Text style={[dm.sectionLabel, { color: accentColor }]}>SCRIPTURE</Text>
+            </View>
             <Text style={[dm.scriptureText, { color: C.ink }]}>{decade.scripture}</Text>
             <Text style={[dm.scriptureRef, { color: accentColor }]}>{decade.scriptureRef}</Text>
           </View>
 
-          {/* Reflection */}
+          {/* Meditation */}
           <View style={dm.section}>
             <View style={dm.sectionLabelRow}>
               <View style={[dm.sectionDot, { backgroundColor: accentColor }]} />
@@ -178,32 +209,28 @@ function DecadeModal({
               <Text style={[dm.sectionLabel, { color: accentColor }]}>HOW TO PRAY THIS DECADE</Text>
             </View>
             {[
-              '1. Announce the mystery and think about it briefly.',
-              '2. Say the Our Father.',
-              '3. Say ten Hail Marys while meditating on the mystery.',
-              '4. Say the Glory Be.',
-              '5. (Optional) O my Jesus, forgive us our sins…',
+              'Announce the mystery and think about it briefly.',
+              'Say the Our Father.',
+              'Say ten Hail Marys while meditating on the mystery.',
+              'Say the Glory Be.',
+              '(Optional) O my Jesus, forgive us our sins…',
             ].map((step, i) => (
               <View key={i} style={dm.stepRow}>
                 <View style={[dm.stepNum, { backgroundColor: accentLight }]}>
                   <Text style={[dm.stepNumText, { color: accentColor }]}>{i + 1}</Text>
                 </View>
-                <Text style={[dm.stepText, { color: C.inkMid }]}>{step.replace(/^\d+\.\s/, '')}</Text>
+                <Text style={[dm.stepText, { color: C.inkMid }]}>{step}</Text>
               </View>
             ))}
           </View>
         </ScrollView>
 
-        {/* Navigation */}
+        {/* Navigation footer */}
         <View style={[dm.footer, { borderTopColor: C.border }]}>
           <TouchableOpacity
-            onPress={onPrev}
+            onPress={() => { onPrev?.(); }}
             disabled={!onPrev}
-            style={[
-              dm.navBtn,
-              !onPrev && dm.navBtnDisabled,
-              { borderColor: onPrev ? accentColor : C.border },
-            ]}
+            style={[dm.navBtn, !onPrev && dm.navBtnDisabled, { borderColor: onPrev ? accentColor : C.border }]}
             activeOpacity={0.8}
           >
             <Ionicons name="chevron-back" size={18} color={onPrev ? accentColor : C.inkDim} />
@@ -226,15 +253,12 @@ function DecadeModal({
           </View>
 
           <TouchableOpacity
-            onPress={onNext}
+            onPress={() => { onNext?.(); }}
             disabled={!onNext}
             style={[
               dm.navBtn,
               !onNext && dm.navBtnDisabled,
-              {
-                borderColor: onNext ? C.ink : C.border,
-                backgroundColor: onNext ? C.ink : C.bg,
-              },
+              { borderColor: onNext ? C.ink : C.border, backgroundColor: onNext ? C.ink : C.bg },
             ]}
             activeOpacity={0.8}
           >
@@ -253,7 +277,7 @@ const dm = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: H * 0.92,
+    maxHeight: H * 0.94,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: 'hidden',
@@ -263,59 +287,60 @@ const dm = StyleSheet.create({
     shadowRadius: 20,
     elevation: 24,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginTop: 10,
-    marginBottom: 12,
+  heroImage: {
+    width: '100%',
+    height: Math.min(H * 0.3, 220),
   },
-  headerBand: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    gap: 8,
-  },
-  headerRow: {
+  heroTopRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  setBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 50,
-    borderWidth: 1,
-  },
-  setBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 14,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+    backgroundColor: 'rgba(10,5,3,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  body: {
+    padding: 20,
+    paddingTop: 6,
+    gap: 18,
+    paddingBottom: 8,
+  },
+  crossGlyph: {
+    fontSize: 14,
+    lineHeight: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
   mysteryTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '900',
     letterSpacing: -0.4,
-    lineHeight: 26,
+    lineHeight: 27,
+    textAlign: 'center',
+  },
+  titleRule: {
+    alignSelf: 'center',
+    width: 44,
+    height: 3,
+    borderRadius: 2,
   },
   fruitPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 50,
@@ -325,23 +350,17 @@ const dm = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  body: {
-    padding: 20,
-    gap: 20,
-    paddingBottom: 8,
-  },
   scriptureCard: {
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    alignItems: 'flex-start',
+    gap: 10,
   },
   scriptureText: {
     fontSize: 15,
     lineHeight: 23,
     fontStyle: 'italic',
     fontWeight: '600',
-    marginBottom: 8,
   },
   scriptureRef: {
     fontSize: 11,
@@ -433,98 +452,86 @@ const dm = StyleSheet.create({
   },
 });
 
-// ── Mystery Set Card ───────────────────────────────────────────────────────────
-function MysterySetCard({
+// ── Set Section Banner ─────────────────────────────────────────────────────────
+function SetBanner({
   set,
-  onDecadePress,
+  expanded,
+  onToggle,
 }: {
   set: RosarySet;
-  onDecadePress: (decade: RosaryDecade) => void;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const heightAnim = useRef(new Animated.Value(0)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
+  const rotateAnim = useRef(new Animated.Value(expanded ? 1 : 0)).current;
 
-  const toggle = () => {
-    const toValue = expanded ? 0 : 1;
-    Animated.parallel([
-      Animated.spring(heightAnim, { toValue, useNativeDriver: false, tension: 80, friction: 12 }),
-      Animated.timing(rotateAnim, { toValue, duration: 250, useNativeDriver: true }),
-    ]).start();
-    setExpanded(!expanded);
-  };
+  useEffect(() => {
+    Animated.timing(rotateAnim, {
+      toValue: expanded ? 1 : 0,
+      duration: 250,
+      useNativeDriver: true,
+    }).start();
+  }, [expanded]);
 
   const rotate = rotateAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
-  const accentLight = set.color + '1A';
-  const accentBorder = set.color + '40';
 
   return (
-    <View
-      style={[
-        rc.setCard,
-        { backgroundColor: C.surface, borderColor: expanded ? accentBorder : C.border },
-      ]}
+    <TouchableOpacity
+      activeOpacity={0.9}
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={`${set.title}, tap to ${expanded ? 'collapse' : 'expand'}`}
     >
-      {/* Set header */}
-      <TouchableOpacity
-        onPress={toggle}
-        activeOpacity={0.85}
-        style={rc.setHeader}
-        accessibilityRole="button"
-        accessibilityLabel={`${set.title}, tap to ${expanded ? 'collapse' : 'expand'}`}
-      >
-        <View style={[rc.iconWrap, { backgroundColor: accentLight, borderColor: accentBorder }]}>
-          <Ionicons name={set.icon as any} size={20} color={set.color} />
-        </View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={[rc.setTitle, { color: C.ink }]}>{set.title}</Text>
-          <Text style={[rc.setSubtitle, { color: C.inkMid }]}>{set.subtitle}</Text>
-          <View style={[rc.daysPill, { backgroundColor: accentLight, borderColor: accentBorder }]}>
-            <Ionicons name="calendar-outline" size={10} color={set.color} />
-            <Text style={[rc.daysText, { color: set.color }]}>{set.days}</Text>
+      <View style={sb.wrap}>
+        <View style={[sb.banner, { borderColor: expanded ? set.color + '40' : C.border }]}>
+          <Image
+            source={SET_COVERS[set.id]}
+            style={sb.bannerArt}
+            resizeMode="cover"
+          />
+          {/* Scrim on both the top text band and the bottom subtitle band */}
+          <LinearGradient
+            colors={['rgba(10,5,3,0.78)', 'rgba(10,5,3,0.05)', 'rgba(10,5,3,0.62)']}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+
+          {/* Top band: icon, set title and its prayer days */}
+          <View style={sb.topBand}>
+            <View style={sb.iconWrap}>
+              <Ionicons name={set.icon as any} size={16} color="#fff" />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={sb.title}>{set.title}</Text>
+              <View style={sb.daysPill}>
+                <Ionicons name="calendar-outline" size={11} color="#fff" />
+                <Text style={sb.daysText}>Prayed on {set.days}</Text>
+              </View>
+            </View>
+            <Animated.View style={[sb.chevronChip, { transform: [{ rotate }] }]}>
+              <Ionicons name="chevron-down" size={16} color="#fff" />
+            </Animated.View>
+          </View>
+
+          {/* Bottom band: subtitle / collapse hint */}
+          <View style={sb.bottomBand}>
+            <Text style={sb.subtitle} numberOfLines={1}>
+              {expanded ? set.subtitle : `${set.subtitle} · tap to view mysteries`}
+            </Text>
           </View>
         </View>
-        <Animated.View style={{ transform: [{ rotate }] }}>
-          <Ionicons name="chevron-down" size={20} color={C.inkDim} />
-        </Animated.View>
-      </TouchableOpacity>
-
-      {/* Decades */}
-      {expanded && (
-        <View style={[rc.decadesWrap, { borderTopColor: C.border }]}>
-          {set.decades.map((decade, idx) => (
-            <TouchableOpacity
-              key={decade.number}
-              style={[
-                rc.decadeRow,
-                idx < set.decades.length - 1 && { borderBottomColor: C.border, borderBottomWidth: 1 },
-              ]}
-              onPress={() => onDecadePress(decade)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel={`Decade ${decade.number}: ${decade.mystery}`}
-            >
-              <View style={[rc.decadeNum, { backgroundColor: accentLight, borderColor: accentBorder }]}>
-                <Text style={[rc.decadeNumText, { color: set.color }]}>{decade.number}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[rc.decadeName, { color: C.ink }]}>{decade.mystery}</Text>
-                <Text style={[rc.decadeFruit, { color: C.inkDim }]}>Fruit: {decade.fruit}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={15} color={C.inkDim} />
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-    </View>
+      </View>
+    </TouchableOpacity>
   );
 }
 
-const rc = StyleSheet.create({
-  setCard: {
+const sb = StyleSheet.create({
+  wrap: {
+    marginTop: 22,
+    marginBottom: 6,
+  },
+  banner: {
     borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 14,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOpacity: 0.05,
@@ -532,76 +539,207 @@ const rc = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  setHeader: {
+  bannerArt: {
+    width: '100%',
+    height: 140,
+  },
+  topBand: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 16,
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
   },
   iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    flexShrink: 0,
-  },
-  setTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-  },
-  setSubtitle: {
-    fontSize: 11.5,
-    lineHeight: 16,
-  },
-  daysPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 50,
-    borderWidth: 1,
-    marginTop: 4,
-  },
-  daysText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  decadesWrap: {
-    borderTopWidth: 1,
-  },
-  decadeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  decadeNum: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(10,5,3,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    flexShrink: 0,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+    color: '#fff',
+  },
+  daysPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 50,
+    backgroundColor: 'rgba(10,5,3,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  daysText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: '#fff',
+  },
+  chevronChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,5,3,0.55)',
+    flexShrink: 0,
+  },
+  bottomBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 12,
+  },
+  subtitle: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: 'rgba(255,255,255,0.85)',
+  },
+});
+
+// ── Mystery Card ───────────────────────────────────────────────────────────────
+function DecadeCard({
+  set,
+  decade,
+  visited,
+  onPress,
+}: {
+  set: RosarySet;
+  decade: RosaryDecade;
+  visited: boolean;
+  onPress: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const accentBorder = set.color + '40';
+  const accentLight = set.color + '1A';
+
+  return (
+    <TouchableOpacity
+      activeOpacity={1}
+      onPress={onPress}
+      onPressIn={() =>
+        Animated.spring(scale, { toValue: 0.97, useNativeDriver: true, tension: 300, friction: 10 }).start()
+      }
+      onPressOut={() =>
+        Animated.spring(scale, { toValue: 1, useNativeDriver: true, tension: 300, friction: 10 }).start()
+      }
+      accessibilityRole="button"
+      accessibilityLabel={`Decade ${decade.number}: ${decade.mystery}`}
+    >
+      <Animated.View
+        style={[
+          dc.card,
+          { backgroundColor: C.raised, borderColor: visited ? accentBorder : C.border },
+          { transform: [{ scale }] },
+        ]}
+      >
+        {/* Artwork */}
+        <View style={[dc.artWrap, { borderColor: C.border }]}>
+          <Image source={decade.image} style={dc.art} resizeMode="cover" />
+          <LinearGradient
+            colors={['rgba(10,5,3,0.45)', 'rgba(10,5,3,0)']}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+
+        {/* Content */}
+        <View style={dc.content}>
+          <Text style={[dc.kicker, { color: set.color }]}>
+            {set.title.toUpperCase().replace(' MYSTERIES', '')}
+          </Text>
+          <Text style={[dc.title, { color: C.ink }]} numberOfLines={2}>
+            {decade.mystery}
+          </Text>
+          <Text style={[dc.preview, { color: C.inkDim }]} numberOfLines={2}>
+            {decade.scriptureRef} · {decade.reflection}
+          </Text>
+        </View>
+
+        {/* Arrow / visited check */}
+        <View
+          style={[
+            dc.arrow,
+            { backgroundColor: visited ? set.color : C.deep, borderColor: visited ? set.color : C.border },
+          ]}
+        >
+          <Ionicons
+            name={visited ? 'checkmark' : 'chevron-forward'}
+            size={14}
+            color={visited ? '#fff' : C.inkDim}
+          />
+        </View>
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
+
+const dc = StyleSheet.create({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  artWrap: {
+    width: 70,
+    height: 84,
+    borderRadius: 14,
+    overflow: 'hidden',
     borderWidth: 1,
     flexShrink: 0,
   },
-  decadeNumText: {
-    fontSize: 13,
+  art: {
+    width: '100%',
+    height: '100%',
+  },
+  content: {
+    flex: 1,
+    gap: 3,
+  },
+  kicker: {
+    fontSize: 8.5,
     fontWeight: '900',
+    letterSpacing: 2,
   },
-  decadeName: {
+  title: {
     fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
+    fontWeight: '800',
+    lineHeight: 19,
   },
-  decadeFruit: {
-    fontSize: 11,
-    fontStyle: 'italic',
+  preview: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  arrow: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 });
 
@@ -611,24 +749,41 @@ export default function MysteriesOfRosary({ onBack }: { onBack: () => void }) {
   C = buildC(theme);
 
   const insets = useSafeAreaInsets();
-  const [selectedDecade, setSelectedDecade] = useState<RosaryDecade | null>(null);
-  const [selectedSet, setSelectedSet] = useState<RosarySet | null>(null);
+  const [selected, setSelected] = useState<{ set: RosarySet; decade: RosaryDecade } | null>(null);
+  const [visitedKeys, setVisitedKeys] = useState<Set<string>>(new Set());
+  const [expandedSetId, setExpandedSetId] = useState<string | null>(null);
 
-  const openDecade = (decade: RosaryDecade, set: RosarySet) => {
-    setSelectedDecade(decade);
-    setSelectedSet(set);
+  // Only the expanded set's decades are rendered; opening one closes the rest
+  const listData = useMemo<ListItem[]>(() => {
+    const out: ListItem[] = [];
+    for (const set of ROSARY_SETS) {
+      out.push({ kind: 'header', set });
+      if (expandedSetId === set.id) {
+        for (const decade of set.decades) out.push({ kind: 'decade', set, decade });
+      }
+    }
+    return out;
+  }, [expandedSetId]);
+
+  const openDecade = (set: RosarySet, decade: RosaryDecade) => {
+    setSelected({ set, decade });
+    setVisitedKeys(prev => new Set([...prev, decadeKey(set.id, decade.number)]));
   };
 
   const goNext = () => {
-    if (!selectedDecade || !selectedSet) return;
-    const next = selectedSet.decades.find(d => d.number === selectedDecade.number + 1);
-    if (next) setSelectedDecade(next);
+    if (!selected) return;
+    const { set, decade } = selected;
+    const next = set.decades.find(d => d.number === decade.number + 1);
+    if (next) {
+      setVisitedKeys(prev => new Set([...prev, decadeKey(set.id, next.number)]));
+      setSelected({ set, decade: next });
+    }
   };
 
   const goPrev = () => {
-    if (!selectedDecade || !selectedSet) return;
-    const prev = selectedSet.decades.find(d => d.number === selectedDecade.number - 1);
-    if (prev) setSelectedDecade(prev);
+    if (!selected) return;
+    const prev = selected.set.decades.find(d => d.number === selected.decade.number - 1);
+    if (prev) setSelected({ set: selected.set, decade: prev });
   };
 
   return (
@@ -646,65 +801,87 @@ export default function MysteriesOfRosary({ onBack }: { onBack: () => void }) {
         </View>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
+      <FlatList
+        data={listData}
+        keyExtractor={(item, i) => (item.kind === 'header' ? `h-${item.set.id}` : `d-${item.set.id}-${item.decade.number}-${i}`)}
         contentContainerStyle={[st.list, { paddingBottom: insets.bottom + 100 }]}
-      >
-        {/* Intro */}
-        <View style={st.intro}>
-          <View
-            style={[
-              st.introIcon,
-              { backgroundColor: 'rgba(212,181,103,0.12)', borderColor: 'rgba(212,181,103,0.3)' },
-            ]}
-          >
-            <Ionicons name="ellipse-outline" size={22} color={C.gold} />
-          </View>
-          <Text style={[st.introTitle, { color: C.ink }]}>Praying the Holy Rosary</Text>
-          <Text style={[st.introBody, { color: C.inkMid }]}>
-            The Rosary is a scriptural prayer that meditates on the life of Jesus through the
-            eyes of Mary. It is divided into four sets of mysteries, each containing five decades.
-            Select a set to explore its mysteries.
-          </Text>
-        </View>
-
-        {/* Beads legend */}
-        <View style={[st.legendCard, { backgroundColor: C.surface, borderColor: C.border }]}>
-          <Text style={[st.legendTitle, { color: C.ink }]}>Structure of the Rosary</Text>
-          {[
-            { label: 'Apostles\' Creed', icon: 'book-outline' },
-            { label: 'Our Father', icon: 'hand-left-outline' },
-            { label: '3 Hail Marys (Faith, Hope, Charity)', icon: 'heart-outline' },
-            { label: '5 Decades (each: Our Father + 10 Hail Marys + Glory Be)', icon: 'ellipse-outline' },
-            { label: 'Hail Holy Queen', icon: 'star-outline' },
-          ].map((item, i) => (
-            <View key={i} style={st.legendRow}>
-              <View style={[st.legendIcon, { backgroundColor: 'rgba(212,181,103,0.1)', borderColor: 'rgba(212,181,103,0.2)' }]}>
-                <Ionicons name={item.icon as any} size={13} color={C.gold} />
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={st.intro}>
+            {/* Cover banner */}
+            <View style={[st.heroCard, { borderColor: C.border }]}>
+              <Image
+                source={ROSARY_COVER}
+                style={st.heroArt}
+                resizeMode="cover"
+              />
+              <LinearGradient
+                colors={['rgba(10,5,3,0.1)', 'rgba(10,5,3,0.8)']}
+                locations={[0.4, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={st.heroOverlay}>
+                <View style={st.heroIcon}>
+                  <Ionicons name="ellipse-outline" size={18} color="#E8C46A" />
+                </View>
+                <Text style={st.heroTitle}>Praying the Holy Rosary</Text>
+                <Text style={st.heroSubtitle}>4 sets of mysteries · 20 decades of meditation</Text>
               </View>
-              <Text style={[st.legendText, { color: C.inkMid }]}>{item.label}</Text>
             </View>
-          ))}
-        </View>
 
-        {/* Mystery sets */}
-        <View style={{ paddingTop: 8 }}>
-          {ROSARY_SETS.map(set => (
-            <MysterySetCard
-              key={set.id}
-              set={set}
-              onDecadePress={decade => openDecade(decade, set)}
+            <Text style={[st.introBody, { color: C.inkMid }]}>
+              The Rosary is a scriptural prayer that meditates on the life of Jesus through the
+              eyes of Mary. It is divided into four sets of mysteries, each containing five
+              decades. Tap a set below to open its mysteries.
+            </Text>
+            <Ornament />
+
+            {/* Beads legend */}
+            <View style={[st.legendCard, { backgroundColor: C.surface, borderColor: C.border }]}>
+              <Text style={[st.legendTitle, { color: C.ink }]}>Structure of the Rosary</Text>
+              {[
+                { label: 'Apostles\' Creed', icon: 'book-outline' },
+                { label: 'Our Father', icon: 'hand-left-outline' },
+                { label: '3 Hail Marys (Faith, Hope, Charity)', icon: 'heart-outline' },
+                { label: '5 Decades (each: Our Father + 10 Hail Marys + Glory Be)', icon: 'ellipse-outline' },
+                { label: 'Hail Holy Queen', icon: 'star-outline' },
+              ].map((item, i) => (
+                <View key={i} style={st.legendRow}>
+                  <View style={[st.legendIcon, { backgroundColor: 'rgba(212,181,103,0.1)', borderColor: 'rgba(212,181,103,0.2)' }]}>
+                    <Ionicons name={item.icon as any} size={13} color={C.gold} />
+                  </View>
+                  <Text style={[st.legendText, { color: C.inkMid }]}>{item.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        }
+        renderItem={({ item }) =>
+          item.kind === 'header' ? (
+            <SetBanner
+              set={item.set}
+              expanded={expandedSetId === item.set.id}
+              onToggle={() =>
+                setExpandedSetId(prev => (prev === item.set.id ? null : item.set.id))
+              }
             />
-          ))}
-        </View>
-      </ScrollView>
+          ) : (
+            <DecadeCard
+              set={item.set}
+              decade={item.decade}
+              visited={visitedKeys.has(decadeKey(item.set.id, item.decade.number))}
+              onPress={() => openDecade(item.set, item.decade)}
+            />
+          )
+        }
+      />
 
       <DecadeModal
-        decade={selectedDecade}
-        set={selectedSet}
-        onClose={() => { setSelectedDecade(null); setSelectedSet(null); }}
-        onNext={selectedDecade && selectedDecade.number < 5 ? goNext : undefined}
-        onPrev={selectedDecade && selectedDecade.number > 1 ? goPrev : undefined}
+        decade={selected?.decade ?? null}
+        set={selected?.set ?? null}
+        onClose={() => setSelected(null)}
+        onNext={selected && selected.decade.number < 5 ? goNext : undefined}
+        onPrev={selected && selected.decade.number > 1 ? goPrev : undefined}
       />
     </SafeAreaView>
   );
@@ -740,43 +917,61 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: -0.4,
   },
-  list: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-  },
+  list: { paddingHorizontal: 16, paddingTop: 4 },
   intro: {
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    paddingTop: 20,
-    paddingBottom: 20,
-    gap: 10,
+    paddingTop: 16,
+    paddingBottom: 6,
+    gap: 16,
   },
-  introIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  heroCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  heroArt: {
+    width: '100%',
+    height: 150,
+  },
+  heroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 16,
+    gap: 4,
+  },
+  heroIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(212,181,103,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  introTitle: {
-    fontSize: 17,
+  heroTitle: {
+    fontSize: 18,
     fontWeight: '900',
     letterSpacing: -0.3,
-    textAlign: 'center',
+    color: '#fff',
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.8)',
+    letterSpacing: 0.3,
   },
   introBody: {
     fontSize: 13.5,
     lineHeight: 21,
     textAlign: 'center',
+    paddingHorizontal: 8,
   },
   legendCard: {
     borderRadius: 16,
     borderWidth: 1,
     padding: 16,
     gap: 10,
-    marginBottom: 20,
   },
   legendTitle: {
     fontSize: 13,
@@ -801,5 +996,22 @@ const st = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     flex: 1,
+  },
+  ornamentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    alignSelf: 'center',
+    marginTop: 2,
+  },
+  ornamentRule: {
+    width: 34,
+    height: 1,
+    borderRadius: 1,
+  },
+  ornamentGlyph: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '600',
   },
 });

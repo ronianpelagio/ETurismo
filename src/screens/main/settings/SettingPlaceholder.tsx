@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../../context/ThemeContext';
 import { THEMES } from '../../../constants/themes';
 import { StatusBar } from 'expo-status-bar';
+import { Enter, Press, GrowLine, Float } from '../../../features/motion';
 function buildC(t: typeof THEMES[keyof typeof THEMES]) {
   return { bg: t.bg, surface: t.surface, ink: t.ink, inkMid: t.inkMid, inkLight: t.inkDim, gold: t.gold, goldSoft: t.goldSoft, border: t.border, error: t.crimson, success: t.teal, raised: t.raised };
 }
@@ -23,21 +24,26 @@ export default function SettingPlaceholder({
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.7}>
+      <Enter from="top" distance={14} delay={60} style={styles.header}>
+        <Press onPress={onBack} style={styles.backBtn} activeOpacity={0.7}>
         <Ionicons name="chevron-back" size={20} color={C.ink} />
-        </TouchableOpacity>
+        </Press>
         <Text style={styles.title}>{title}</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </Enter>
 
-      <View style={styles.divider} />
+      <GrowLine style={styles.divider} delay={250} />
 
       <View style={styles.body}>
-        <View style={styles.card}>
-          <Text style={styles.cardEyebrow}>Coming Soon</Text>
-          <Text style={styles.cardText}>This Settings screen is not implemented yet.</Text>
-        </View>
+        <Enter from="zoom" delay={350}>
+          <View style={styles.card}>
+            <Float distance={4} style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
+              <Ionicons name="hourglass-outline" size={22} color={C.gold} />
+            </Float>
+            <Text style={styles.cardEyebrow}>Coming Soon</Text>
+            <Text style={styles.cardText}>This Settings screen is not implemented yet.</Text>
+          </View>
+        </Enter>
       </View>
     </SafeAreaView>
   );
